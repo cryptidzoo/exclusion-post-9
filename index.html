@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exclusion Post 9</title>
+<meta name="claude:search" content="A first-person co-op horror game: you guard a border checkpoint in a dark forest, check papers and symptoms at the window, quarantine or turn people away, and hold the base against mutants at night. Missions take you into the forest on foot and in tan Humvees. Plays solo or with friends through an invite link, and in full screen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Special+Elite&family=PT+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="boot">
+  <div class="boot-in">
+    <div class="boot-t">EXCLUSION POST 9</div>
+    <div class="boot-s" id="bootMsg">Loading the checkpoint…</div>
+  </div>
+</div>
+
+<div id="view"></div>
+<canvas id="grain"></canvas>
+<div id="vignette"></div>
+<div id="uvtint"></div>
+<div id="dmg"></div>
+<div id="blackout"></div>
+<div id="maskView"></div>
+<div id="fade"></div>
+<div id="flash"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div id="hudTL">
+    <div id="hInteg">
+      <div class="igTop"><span>Base integrity</span><b id="hIgPct">100%</b></div>
+      <div class="igBar"><i id="hIgFill"></i></div>
+      <div class="igRow">
+        <span class="igI" title="Trash on the base"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M9 3.5c1-1 5-1 6 0l-1 2.2c2.8 1 5 4 5 8.3 0 4.6-3.2 7-7 7s-7-2.4-7-7c0-4.3 2.2-7.3 5-8.3z" fill="#1b1d1f" stroke="#cfd3cc" stroke-width="1.3"/><path d="M9.6 5.6c1.4.5 3.4.5 4.8 0" stroke="#cfd3cc" stroke-width="1.3" fill="none"/></svg></span><b id="hIgTrash">0</b>
+        <span class="igI" title="Broken walls and fence panels"><svg viewBox="0 0 24 24" width="20" height="20"><g stroke="#cfd3cc" stroke-width="1.6" fill="none"><path d="M4 21V6l1.5-2L7 6v15M11 21V6l1.5-2L14 6v15M18 21v-9"/><path d="M2 10h8.5M2 16h14M15.5 10l2.5 2.5"/><path d="M19.5 4l-1.5 4 2 1.5-1.5 3" stroke="#e0584a"/></g></svg></span><b id="hIgWall">0</b>
+      </div>
+      <div id="hIgWarn"></div>
+    </div>
+    <div id="hDay">Day 1</div>
+    <div id="hClock">08:00</div>
+    <div id="hPhase">Day shift</div>
+    <div id="hObj"></div>
+  </div>
+  <div id="hudTR">
+    <div class="stat"><span id="hMoneyLbl">Coins</span><b id="hMoney">0</b></div>
+    <div class="stat"><span>Fence</span><b id="hFence">100%</b></div>
+    <div class="stat"><span>Generators</span><b id="hGen">OFF</b></div>
+    <div class="stat"><span>Breakers</span><b id="hBreak">0/5</b></div>
+    <div class="stat"><span>Radios</span><b id="hRadio">0/2</b></div>
+    <div class="stat"><span>Guards</span><b id="hGuards">0/4</b></div>
+    <div class="stat"><span>Warnings</span><b id="hWarn">0/3</b></div>
+    <div id="hPlayers"></div>
+  </div>
+  <ul id="taskList"></ul>
+  <div id="hudBL">
+    <div class="bar"><label>Health</label><div class="track"><i id="hHp"></i></div></div>
+    <div class="bar"><label>Stress</label><div class="track st"><i id="hStress"></i></div></div>
+  </div>
+  <div id="hudBR">
+    <div id="hWeapon">Makarov</div>
+    <div id="hAmmo">8 / 16</div>
+  </div>
+  <div id="hotbar"></div>
+  <div id="cross"></div>
+  <div id="prompt"></div>
+  <div id="progress"><i></i></div>
+  <div id="toasts"></div>
+  <div id="subtitle"></div>
+  <div id="radioBox"></div>
+</div>
+
+<!-- ============ PAPERS IN HAND ============ -->
+<div id="folderHint" class="hidden"></div>
+<div id="folderOpen" class="hidden">
+  <div class="foWrap">
+    <div class="foFolder">
+      <div class="foTab" id="foTitle">CASE FILE · POST 9</div>
+      <div id="foDay"></div>
+      <div id="foDocs"></div>
+    </div>
+    <div class="foSide">
+      <h4>Using the folder</h4>
+      <ol>
+        <li>Compare every line of the entry paper (right) with the passport (left).</li>
+        <li>A red wavy underline marks a line that does not hold up.</li>
+        <li>Close the folder, take the papers notebook and check one box per fault.</li>
+        <li>Sign (Enter), rip the sheet out (R) and put it in this folder (E).</li>
+        <li>Draw the symbol with a marker, then E at the counter hands the folder over.</li>
+      </ol>
+      <h4>In this folder</h4>
+      <ul id="foStatus"></ul>
+      <div class="foClose">Click · Esc · Q — close the folder</div>
+    </div>
+  </div>
+</div>
+<div id="scraps"></div>
+<div id="choiceBox" class="hidden"><div class="cbHead">Lt. Sokolov asks what you saw. Press 1, 2 or 3:</div><ul id="choiceList"></ul></div>
+<div id="parcelView" class="hidden"><div class="pvHead">PARCEL · POST 9 MAIL</div><div id="pvTo"></div><div class="pvSub">Contents</div><ul id="pvItems"></ul><div class="pvHint">Clean parcels go in the named locker. Anything on the contraband list goes in the cage. [E] at a locker or the cage.</div></div>
+<div id="tutBox" class="hidden">
+  <div class="tutHead"><b>Lt. Sokolov</b><span id="tutStep"></span></div>
+  <div id="tutText"></div>
+  <button class="btn ghost" id="tutSkip">Skip tutorial</button>
+</div>
+<div id="refView" class="hidden">
+  <div class="paper refP">
+    <div class="bookHead">REFERENCE SHEET · POST 9</div>
+    <div id="refBody"></div>
+    <div class="row"><span class="dim">E or Esc to put it back</span><button class="btn" id="refClose">Close</button></div>
+  </div>
+</div>
+<div id="tuneView" class="hidden">
+  <div class="tuneBox">
+    <div class="tuneTop"><b id="tuneName">Radio A</b><span id="tuneFreq">98.00 MHz</span></div>
+    <div class="dialTrack"><div class="dialTicks"></div><div id="tuneNeedle"></div></div>
+    <div class="sigRow"><span>Signal</span><div class="sigTrack"><i id="tuneSig"></i></div></div>
+    <div id="tuneState">Static</div>
+    <div class="clipHint">A / D or mouse wheel to tune · hold Shift for fine tuning · E to stop</div>
+  </div>
+</div>
+
+<!-- ============ RULEBOOK ============ -->
+<div id="rulebook" class="modal hidden">
+  <div class="paper book">
+    <div class="bookHead">DIRECTIVES OF THE SANITARY COMMISSION — POST 9</div>
+    <div id="bookBody"></div>
+    <div class="row"><button class="btn" id="bookClose">Close</button></div>
+  </div>
+</div>
+
+<!-- ============ MAIN MENU ============ -->
+<div id="menu" class="modal">
+  <div class="menuWrap">
+    <div class="menuArt">
+      <svg viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0f0d"/><stop offset="1" stop-color="#26302a"/></linearGradient>
+          <radialGradient id="lamp" cx="0.5" cy="0" r="0.8"><stop offset="0" stop-color="#e8dca0" stop-opacity=".55"/><stop offset="1" stop-color="#e8dca0" stop-opacity="0"/></radialGradient>
+          <pattern id="chain" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 0L10 10M10 0L0 10" stroke="#8a948c" stroke-width=".7" opacity=".55"/></pattern>
+        </defs>
+        <rect width="600" height="260" fill="url(#sky)"/>
+        <g fill="#0a0d0b">
+          <path d="M0 190 L20 120 L40 190Z M30 190 L55 100 L80 190Z M70 190 L90 130 L110 190Z M480 190 L505 95 L530 190Z M520 190 L545 120 L570 190Z M560 190 L585 105 L610 190Z"/>
+        </g>
+        <rect x="0" y="188" width="600" height="72" fill="#121612"/>
+        <rect x="120" y="120" width="360" height="72" fill="url(#chain)"/>
+        <g stroke="#3a423c" stroke-width="4"><path d="M120 116V192M210 116V192M300 116V192M390 116V192M480 116V192"/></g>
+        <path d="M120 116 L480 116" stroke="#59605a" stroke-width="1.5" stroke-dasharray="3 4"/>
+        <rect x="250" y="128" width="100" height="64" fill="#1c201d"/>
+        <rect x="266" y="142" width="40" height="22" fill="#d9c97a" opacity=".85"/>
+        <path d="M300 60 L300 128" stroke="#2c322e" stroke-width="3"/>
+        <path d="M300 60 L380 70" stroke="#2c322e" stroke-width="3"/>
+        <ellipse cx="380" cy="74" rx="70" ry="120" fill="url(#lamp)"/>
+        <g fill="#060807">
+          <ellipse cx="420" cy="186" rx="9" ry="3" opacity=".6"/>
+          <path d="M412 186 L416 150 Q420 138 426 150 L430 186Z"/>
+          <circle cx="421" cy="140" r="7"/>
+          <path d="M415 152 L398 176 M427 152 L446 170" stroke="#060807" stroke-width="3"/>
+        </g>
+        <circle cx="418" cy="139" r="1.4" fill="#ff3b2f"/><circle cx="424" cy="139" r="1.4" fill="#ff3b2f"/>
+      </svg>
+    </div>
+    <h1>Exclusion Post 9</h1>
+    <p class="tag">Sector Volkov, 1987. Power the post, check the papers and the faces, draw the verdict, hold the wire.</p>
+    <div class="menuGrid">
+      <div class="col">
+        <label for="nick">Callsign</label>
+        <input id="nick" maxlength="16" value="Guard" autocomplete="off">
+        <div class="btnCol">
+          <button class="btn big" id="bSolo">Play solo</button>
+          <button class="btn ghost" id="bFull">Full screen</button>
+          <button class="btn" id="bHost">Host co-op checkpoint</button>
+          <div class="joinRow"><input id="joinCode" maxlength="8" placeholder="Code, e.g. 4821" autocomplete="off"><button class="btn" id="bJoin">Join</button></div>
+          <button class="btn ghost" id="bContinue">Continue solo (Day <span id="contDay">1</span>)</button>
+          <button class="btn ghost hidden" id="bContinueCoop">Continue hosted co-op (Day <span id="contCoopDay">1</span>)</button>
+        </div>
+        <div id="netState">Co-op: checking connection…</div>
+        <div id="invite" class="invite"><b>Play with a friend</b><span id="inviteTxt">Host a checkpoint, then copy the invite link and send it. When they open it, they join your checkpoint straight away.</span><button class="btn ghost" id="bInvite">Copy invite link</button></div>
+      </div>
+      <div class="col">
+        <h4>Open checkpoints</h4>
+        <div id="lobbyList"><div class="dim">No open checkpoints right now.</div></div>
+        <h4>Controls</h4>
+        <table class="keys">
+          <tr><td>W A S D · Shift · C</td><td>Move · sprint · crouch</td></tr>
+          <tr><td>E (dot on it)</td><td>Pick up, put down, use, open: the centre dot lights up when it is on something</td></tr>
+          <tr><td>Left click</td><td>Strike, fire, or check a box with the pen</td></tr>
+          <tr><td>Hammer on wire / glass</td><td>Mend it</td></tr>
+          <tr><td>Notebook: Enter · R</td><td>Sign · rip the sheet out</td></tr>
+          <tr><td>Marker + E on folder</td><td>Draw the verdict</td></tr>
+          <tr><td>E at the counter</td><td>Hand the folder over</td></tr>
+          <tr><td>Shift lever · buzzer</td><td>Start the shift · call the next citizen</td></tr>
+          <tr><td>E on the bunker hatch</td><td>Go down; sleep in a bunk at dawn</td></tr>
+          <tr><td>Trash bag + E</td><td>Bag a body (full bag) or a black cube (half); dumpster by the yard gate</td></tr>
+          <tr><td>E (dot on nothing)</td><td>Put down what you carry: jerry can, trash bag, parcel. E on it picks it back up</td></tr>
+          <tr><td>Hammer on concrete</td><td>Rebuilds a smashed cell wall: twice as slow as wire, 10 bricks per wall (5 coins each)</td></tr>
+          <tr><td>Click with the folder · T</td><td>Open / close the folder · talk to the citizen</td></tr>
+          <tr><td>U</td><td>UV beam on the flashlight (once you have it)</td></tr>
+          <tr><td>Radio: A / D</td><td>Tune</td></tr>
+          <tr><td>F · R · Q · G</td><td>Flashlight · reload · use item · take the gas mask off</td></tr>
+          <tr><td>1 – 3 · wheel</td><td>Your three hotbar slots</td></tr>
+          <tr><td>X · E looking at the floor</td><td>Put the selected item down (to make room); E on it picks it back up</td></tr>
+          <tr><td>Click with the gas mask</td><td>Put it on (the mask desk in the booth has one for everyone)</td></tr>
+          <tr><td>Tab · Esc</td><td>Roster · pause</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ BRIEFING (newspaper) ============ -->
+<div id="brief" class="modal hidden">
+  <div class="paper news">
+    <div class="mast">VOLKOV PRAVDA</div>
+    <div class="dateline" id="nDate"></div>
+    <h2 id="nHead"></h2>
+    <div class="ncols">
+      <div id="nBody"></div>
+      <div id="nRules"></div>
+    </div>
+    <div class="row"><label id="tutRow" class="tutRow"><input type="checkbox" id="tutOff"> Skip Lt. Sokolov's walkthrough</label><span id="briefReady" class="dim"></span><button class="btn ghost" id="bBriefSkip">Start without the tutorial</button><button class="btn" id="bBriefGo">Report for duty</button></div>
+  </div>
+</div>
+
+<!-- ============ SUMMARY / SHOP ============ -->
+<div id="summary" class="modal hidden">
+  <div class="paper sum">
+    <h2 id="sTitle">End of shift</h2>
+    <div id="sBody"></div>
+    <div class="row"><span id="sumReady" class="dim"></span><button class="btn" id="bSumGo">Continue</button></div>
+  </div>
+</div>
+
+<div id="shop" class="modal hidden">
+  <div class="paper shopP">
+    <h2 id="shopTitle">Store</h2>
+    <p class="dim" id="shopSub"></p>
+    <div class="fund">Fund: <b id="shopMoney">0</b> coins</div>
+    <div id="shopList"></div>
+    <div class="row"><button class="btn" id="shopClose">Close (Esc)</button></div>
+  </div>
+</div>
+
+<div id="tabBoard" class="modal hidden">
+  <div class="paper tabP">
+    <h2>Post 9 roster</h2>
+    <div id="tabBody"></div>
+  </div>
+</div>
+
+<div id="pause" class="modal hidden">
+  <div class="paper pauseP">
+    <h2>Paused</h2>
+    <p id="pauseNote" class="dim">The world keeps moving in co-op.</p>
+    <label class="opt">Mouse sensitivity <input type="range" id="sens" min="0.3" max="3" step="0.1" value="1"></label>
+    <label class="opt">Volume <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"></label>
+    <label class="opt">Field of view <input type="range" id="fov" min="60" max="100" step="1" value="75"></label>
+    <label class="opt"><input type="checkbox" id="grainOn" checked> Film grain</label>
+    <div class="row"><button class="btn" id="bResume">Resume</button><button class="btn ghost" id="bFull2">Full screen</button><button class="btn ghost" id="bInvite2">Copy invite link</button><button class="btn ghost" id="bQuit">Quit to menu</button></div>
+  </div>
+</div>
+
+<div id="over" class="modal hidden">
+  <div class="paper overP">
+    <h2 id="oTitle">Post 9 has fallen</h2>
+    <div id="oBody"></div>
+    <div class="row"><button class="btn" id="bRetry">Retry the day</button><button class="btn ghost" id="bOverMenu">Main menu</button></div>
+  </div>
+</div>
+
+<div id="clickToPlay" class="hidden">Click to return to your post</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/world.js"></script>
+<script src="js/story.js"></script>
+<script src="js/lab.js"></script>
+<script src="js/vehicles.js"></script>
+<script src="js/station.js"></script>
+<script src="js/town.js"></script>
+<script src="js/fog.js"></script>
+<script src="js/react.js"></script>
+<script src="js/cull.js"></script>
+<script src="js/day10.js"></script>
+<script src="js/compound.js"></script>
+<script src="js/forest.js"></script>
+<script src="js/days.js"></script>
+<script src="js/visitors.js"></script>
+<script src="js/humans.js"></script>
+<script src="js/monsters.js"></script>
+<script src="js/player.js"></script>
+<script src="js/desk.js"></script>
+<script src="js/tutorial.js"></script>
+<script src="js/director.js"></script>
+<script src="js/vendor/trystero-nostr.min.js"></script>
+<script src="js/room-shim.js"></script>
+<script src="js/net.js"></script>
+<script src="js/game.js"></script>
+<div id="dayCard" class="hidden"><div id="dayCardT"></div><div id="dayCardS"></div></div>
+<div id="talkUI" class="hidden"><div id="talkName"></div><div id="talkText"></div><div id="talkQs"></div></div>
+</body>
+</html>

@@ -1,0 +1,307 @@
+/*
+VOICE: oppressive Soviet bureaucracy meets night terror; terse, stamped, cold.
+IDEA: the guard's desk at a contamination checkpoint: forms, seals, a cracked window onto the dark.
+PICTURE: the live 3D checkpoint fills the screen; paper documents slide over it at the desk.
+COLOUR and TYPE: sickly fog green-black, aged paper, stamp red #b3241b, pass green #3f7a3a; Oswald for HUD, Special Elite for papers.
+LAYOUT: full-bleed game view, HUD in the corners, modal papers centred, inspection splits view (window top) and desk (bottom).
+*/
+:root{color-scheme:dark;--bg:#070908;--ink:#d8d6c8;--paper:#e6dcc3;--paper2:#d9cca9;--pink:#e4c9c0;--red:#b3241b;--grn:#3f7a3a;--amber:#d9b45a;--fog:#1b211d;--line:#3b443e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Oswald",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.hidden{display:none!important}
+.dim{opacity:.62}
+button{font:inherit;color:inherit;cursor:pointer}
+input{font:16px "PT Mono",monospace}
+
+#boot{position:fixed;inset:0;display:grid;place-items:center;background:#050605;z-index:100}
+.boot-t{font:700 44px/1.05 "Oswald";letter-spacing:.02em;color:#c9c3a8}
+.boot-s{margin-top:10px;font:15px "PT Mono";opacity:.7;text-align:center}
+
+#view{position:fixed;inset:0}
+#view canvas{display:block;width:100%;height:100%}
+#grain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:.12;mix-blend-mode:overlay;z-index:5;image-rendering:pixelated}
+#vignette{position:fixed;inset:0;pointer-events:none;z-index:6;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,.72) 100%);transition:background .4s}
+#uvtint{position:fixed;inset:0;pointer-events:none;z-index:6;background:rgba(80,20,170,.0);mix-blend-mode:screen;transition:background .3s}
+#dmg{position:fixed;inset:0;pointer-events:none;z-index:7;background:radial-gradient(ellipse at center,rgba(120,0,0,0) 40%,rgba(150,0,0,.85) 100%);opacity:0;transition:opacity .25s}
+#blackout{position:fixed;inset:0;pointer-events:none;z-index:8;background:#000;opacity:0;transition:opacity 1.2s}
+#flash{position:fixed;inset:0;pointer-events:none;z-index:8;background:#dfe8ff;opacity:0}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;text-shadow:0 1px 2px #000}
+#hudTL{position:absolute;left:18px;top:14px}
+#hInteg{width:230px;margin-bottom:10px;padding:8px 10px 7px;background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.14);border-radius:6px;backdrop-filter:blur(2px)}
+#hInteg .igTop{display:flex;justify-content:space-between;font:600 12px/1.2 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#d8dcd4}
+#hInteg .igTop b{font-weight:700;color:#fff}
+#hInteg .igBar{height:9px;margin:6px 0 6px;background:rgba(255,255,255,.12);border-radius:5px;overflow:hidden}
+#hInteg .igBar i{display:block;height:100%;width:100%;background:#6fbf5a;transition:width .4s ease,background .4s}
+#hInteg .igRow{display:flex;align-items:center;gap:6px;font:700 14px/1 system-ui,sans-serif;color:#eef0ea}
+#hInteg .igRow b{min-width:22px}
+#hInteg .igI{display:inline-flex;opacity:.92}
+#hIgWarn{font:700 12px/1.3 system-ui,sans-serif;color:#ff6a5c;margin-top:4px}
+#hIgWarn:empty{display:none}
+#hDay{font:700 26px/1.05 "Oswald";letter-spacing:.02em}
+#hClock{font:22px "PT Mono";color:var(--amber)}
+#hPhase{font-size:15px;opacity:.85}
+#hObj{margin-top:8px;max-width:340px;font-size:14px;color:#cfd8c5;opacity:.9}
+#hudTR{position:absolute;right:18px;top:14px;text-align:right;min-width:170px}
+.stat{display:flex;justify-content:space-between;gap:16px;font-size:14px}
+.stat span{opacity:.7}.stat b{font-family:"PT Mono";font-weight:400}
+#hPlayers{margin-top:8px;font-size:13px}
+#hPlayers div{opacity:.85}
+#hudBL{position:absolute;left:18px;bottom:18px;width:240px}
+.bar{margin-top:6px}.bar label{font-size:13px;opacity:.75}
+.track{height:9px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25)}
+.track i{display:block;height:100%;width:100%;background:#a8322a;transition:width .2s}
+.track.st i{background:#7b6cc4}
+#hudBR{position:absolute;right:18px;bottom:18px;text-align:right}
+#hWeapon{font:600 18px "Oswald"}
+#hAmmo{font:24px "PT Mono";color:var(--amber)}
+#hotbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:6px}
+.slot{width:62px;height:54px;border:1px solid rgba(255,255,255,.25);background:rgba(10,14,12,.55);font-size:11px;line-height:1.15;padding:4px;position:relative;text-align:center;display:flex;flex-direction:column;justify-content:flex-end}
+.slot.sel{border-color:var(--amber);background:rgba(60,50,20,.55)}
+.slot .k{position:absolute;left:4px;top:2px;font:11px "PT Mono";opacity:.6}
+.slot .q{position:absolute;right:4px;top:2px;font:11px "PT Mono";color:var(--amber)}
+.slot.empty{opacity:.35}
+.slot.big{width:96px;height:84px;justify-content:flex-end}
+.slot .ico{position:absolute;left:50%;top:6px;width:56px;height:56px;transform:translateX(-50%);object-fit:contain;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6))}
+.slot .nm{position:relative;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cross{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#e8e4d0;border-radius:50%;box-shadow:0 0 3px #000}
+#prompt{position:absolute;left:50%;top:58%;transform:translateX(-50%);font-size:17px;background:rgba(0,0,0,.45);padding:3px 12px;display:none;white-space:nowrap}
+#progress{position:absolute;left:50%;top:63%;width:180px;height:6px;margin-left:-90px;background:rgba(255,255,255,.15);display:none}
+#progress i{display:block;height:100%;width:0;background:var(--amber)}
+#toasts{position:absolute;left:50%;top:18%;transform:translateX(-50%);text-align:center;width:min(640px,90vw)}
+.toast{font:600 20px/1.2 "Oswald";margin:6px 0;animation:tin .25s ease-out;letter-spacing:.01em}
+.toast.bad{color:#ff6a5c}.toast.good{color:#9be08f}.toast.warn{color:var(--amber)}
+@keyframes tin{from{opacity:0;transform:translateY(-6px)}}
+#subtitle{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);max-width:min(720px,90vw);text-align:center;font:17px/1.35 "PT Mono";color:#efe9d2;background:rgba(0,0,0,.5);padding:4px 12px;display:none}
+#radioBox{position:absolute;left:18px;top:150px;max-width:300px;font:13px/1.4 "PT Mono";color:#b9d4a8;opacity:.9}
+
+/* inspection */
+#inspect{position:fixed;inset:0;z-index:20;pointer-events:none}
+#inspTop{position:absolute;left:0;right:330px;top:0;padding:10px 18px;display:flex;justify-content:space-between;gap:20px;pointer-events:none;text-shadow:0 1px 3px #000}
+#inspVisitor{font:600 20px "Oswald"}
+#inspHint{font-size:13px;opacity:.7;text-align:right}
+#desk{position:absolute;left:0;right:330px;bottom:0;height:48%;background:linear-gradient(#3a2b1e,#2a1f15);border-top:4px solid #1a120c;box-shadow:inset 0 10px 30px rgba(0,0,0,.6);pointer-events:auto;overflow:hidden}
+#desk::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(0,0,0,.08) 0 2px,transparent 2px 38px);pointer-events:none}
+#papers{position:absolute;inset:0}
+#side{position:absolute;right:0;top:0;bottom:0;width:330px;background:rgba(14,17,15,.93);border-left:1px solid var(--line);padding:12px 14px;overflow-y:auto;pointer-events:auto}
+.sideSec{margin-bottom:12px}
+.sideSec h3{margin:0 0 6px;font:600 15px "Oswald";letter-spacing:.02em;display:flex;justify-content:space-between;align-items:center;color:#cdd3c4}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tool{min-height:40px;border:1px solid var(--line);background:#1d2420;padding:4px 6px;font-size:14px;text-align:center}
+.tool:hover{background:#26302a}.tool.on{border-color:var(--amber);background:#3a3420}
+.tool:disabled{opacity:.3;cursor:not-allowed}
+.mini{border:1px solid var(--line);background:#1d2420;font-size:12px;padding:2px 8px}
+#readout{white-space:pre-line;margin-top:6px;min-height:40px;font:15px/1.35 "PT Mono";color:#c6e0b1;background:#0b0f0c;border:1px solid #26302a;padding:6px 8px}
+#answer{margin-top:6px;min-height:40px;font:14px/1.35 "Special Elite";color:#e6dfc4}
+#rulesShort{margin:0;padding-left:18px;font-size:13px;line-height:1.35;color:#c5c9bb}
+#rulesShort li{margin-bottom:3px}
+.verdict{display:grid;grid-template-columns:1fr;gap:6px}
+.vbtn{min-height:46px;font:700 18px "Oswald";letter-spacing:.04em;border:2px solid;background:transparent}
+.vbtn.pass{border-color:var(--grn);color:#a8dc9c}.vbtn.pass:hover{background:#1f3a1d}
+.vbtn.quar{border-color:var(--amber);color:#ecd18c}.vbtn.quar:hover{background:#3d3214}
+.vbtn.kill{border-color:var(--red);color:#ff8f84}.vbtn.kill:hover{background:#45130f}
+.vbtn:disabled{opacity:.3;cursor:not-allowed}
+
+.doc{position:absolute;width:300px;background:var(--paper);color:#1d1a14;font:13px/1.35 "Special Elite";box-shadow:0 8px 18px rgba(0,0,0,.55);cursor:grab;padding:10px 12px;border-radius:2px;touch-action:none}
+.doc:active{cursor:grabbing}
+.doc.id{background:linear-gradient(135deg,#c9b996,#e2d4b1);border:2px solid #6b5a3c;width:320px}
+.doc.permit{background:#d7dfc9;border:1px solid #7a8a6a}
+.doc.med{background:#e9e9e2;border:1px solid #9a9a8a}
+.doc.list{background:#e6c9c0;border:1px solid #8a4a40}
+.doc h5{margin:0 0 6px;font:700 13px "Oswald";letter-spacing:.06em;text-transform:uppercase;color:#3b2a14;border-bottom:1px solid rgba(0,0,0,.25)}
+.doc .r{display:flex;gap:6px}.doc .r span{opacity:.6;min-width:78px}
+.doc canvas{float:left;margin:0 10px 4px 0;border:1px solid #4a3b22;background:#cfc2a0}
+.seal{position:absolute;right:10px;bottom:8px;width:54px;height:54px;border-radius:50%;border:3px double;display:grid;place-items:center;font:700 9px "Oswald";transform:rotate(-14deg);opacity:.75;text-align:center;line-height:1}
+.sig{font:italic 18px cursive;color:#20307a}
+.hl{background:rgba(255,220,60,.55);outline:1px dashed #a07a00}
+
+/* modals & paper */
+.modal{position:fixed;inset:0;z-index:40;display:grid;background:rgba(2,3,2,.72);padding:16px;overflow-y:auto}
+.paper{background:var(--paper);color:#1d1a14;font:16px/1.5 "Special Elite";padding:22px 26px;max-width:860px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.7);position:relative}
+.paper h2{font:700 30px/1.05 "Oswald";margin:0 0 10px;color:#2a1d0e}
+.row{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+.btn{min-height:44px;padding:6px 18px;border:2px solid #2a1d0e;background:#2a1d0e;color:var(--paper);font:600 16px "Oswald";letter-spacing:.03em}
+.btn:hover{background:#4a321a}
+.btn.ghost{background:transparent;color:inherit}
+.btn.big{font-size:20px;min-height:52px}
+.btn:focus-visible,.tool:focus-visible,.vbtn:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+
+#menu{background:radial-gradient(ellipse at 60% 30%,#1b231e,#050605 70%)}
+.menuWrap{width:min(980px,100%)}
+.menuArt{height:clamp(130px,26vh,240px);overflow:hidden;border:1px solid var(--line)}
+.menuArt svg{width:100%;height:100%;display:block}
+#menu h1{font:700 clamp(36px,6vw,52px)/1.05 "Oswald";margin:14px 0 2px;color:#d7d0b2;text-wrap:balance}
+.tag{margin:0 0 14px;opacity:.75;font-size:17px}
+.menuGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:700px){.menuGrid{grid-template-columns:minmax(0,1fr)}}
+.col label{font-size:13px;opacity:.7}
+#nick,#joinCode{width:100%;min-height:44px;background:#0d110e;border:1px solid var(--line);color:var(--ink);padding:6px 10px}
+.btnCol{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+#menu .btn{background:#2b332d;border-color:#46524a;color:#e2dcc4}
+#menu .btn:hover{background:#3a463e}
+#menu .btn.big{background:#5e1c16;border-color:#8a2a20}
+#menu .btn.ghost{background:transparent}
+.joinRow{display:flex;gap:8px}.joinRow input{flex:1}
+#netState{margin-top:10px;font:13px "PT Mono";opacity:.7}
+.col h4{margin:0 0 6px;font:600 16px "Oswald";color:#c9c3a8}
+#lobbyList{margin-bottom:14px;font-size:14px}
+.lob{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);padding:4px 8px;margin-bottom:4px}
+.keys{font-size:14px;border-collapse:collapse;width:100%}
+.keys td{padding:2px 6px;border-bottom:1px solid #1d241f}
+.keys td:first-child{font-family:"PT Mono";color:var(--amber);white-space:nowrap;width:42%}
+
+.news .mast{font:700 clamp(34px,6vw,52px)/1 "Oswald";text-align:center;letter-spacing:.06em;border-bottom:3px double #2a1d0e;padding-bottom:4px}
+.news .dateline{text-align:center;font:13px "PT Mono";margin:4px 0 10px;opacity:.75}
+.news h2{text-align:center;font-size:28px}
+.ncols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px}
+@media(max-width:700px){.ncols{grid-template-columns:minmax(0,1fr)}}
+#nRules{background:rgba(0,0,0,.06);padding:10px 14px;border-left:3px solid var(--red)}
+#nRules h4{margin:0 0 6px;font:700 15px "Oswald";letter-spacing:.04em}
+#nRules ul{margin:0;padding-left:18px;font-size:15px}
+#nRules li.new{font-weight:700}
+#nRules li.new::after{content:" — NEW";color:var(--red);font:700 12px "Oswald"}
+.sum table{width:100%;border-collapse:collapse;font-size:15px}
+.sum td{padding:3px 4px;border-bottom:1px dashed rgba(0,0,0,.2)}
+.sum td:last-child{text-align:right;font-family:"PT Mono";white-space:nowrap}
+.ok{color:var(--grn)}.bad{color:var(--red)}
+.book{max-height:86vh;overflow-y:auto}
+.bookHead{font:700 18px "Oswald";letter-spacing:.06em;border-bottom:2px solid #2a1d0e;margin-bottom:10px}
+#bookBody h4{font:700 16px "Oswald";margin:12px 0 4px}
+#bookBody ul{margin:0;padding-left:20px}
+.shopP{max-width:620px}
+.fund{font:18px "PT Mono";margin:6px 0 10px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px dashed rgba(0,0,0,.25)}
+.item b{font-family:"Oswald"}.item small{display:block;opacity:.7;font-size:13px}
+.item .price{font:16px "PT Mono";white-space:nowrap}
+.item .btn{min-height:38px;padding:2px 12px}
+.tabP,.pauseP{max-width:520px}
+.opt{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:10px 0;font-size:15px}
+.opt input[type=range]{width:55%}
+#clickToPlay{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;font:600 20px "Oswald";background:rgba(0,0,0,.6);padding:10px 18px;border:1px solid var(--line);pointer-events:none}
+@media(max-width:820px){#desk{right:0;height:44%}#side{top:auto;bottom:44%;height:auto;max-height:52%;width:100%;border-left:0}}
+
+body.seated #hudTL,body.seated #hudTR,body.seated #hudBL,body.seated #hudBR,body.seated #hotbar,body.seated #cross,body.seated #prompt{display:none}
+body.seated #radioBox{top:auto;bottom:calc(48% + 10px);left:14px}
+.modal>*{margin:auto}
+
+/* papers in hand */
+#folderView{position:fixed;left:0;right:0;bottom:0;height:46%;z-index:15;background:linear-gradient(rgba(42,31,21,.0),rgba(42,31,21,.94) 14%);pointer-events:none;padding:30px 24px 12px;display:flex;flex-direction:column}
+#fvTitle{font:600 18px "Oswald";text-shadow:0 1px 3px #000;margin-bottom:8px}
+#fvDocs{flex:1;display:flex;gap:22px;align-items:flex-start;justify-content:center;flex-wrap:wrap;min-height:0;overflow:hidden}
+#fvDocs .doc.static{position:relative;cursor:default;transform:none;font-size:15px;width:340px}
+#fvDocs .doc .r span{min-width:118px}
+.fvNote{font:16px "Special Elite";color:#e6dfc4;max-width:300px;align-self:center}
+#fvHint{font:14px "PT Mono";color:#e6d79a;text-align:center;margin-top:6px}
+#clipView{position:fixed;right:22px;bottom:90px;z-index:16}
+.clipBoard{width:330px;background:#6a4a2a;padding:16px 14px 12px;border-radius:6px;box-shadow:0 14px 30px rgba(0,0,0,.6);position:relative}
+.clipBoard::before{content:"";position:absolute;left:50%;top:-8px;width:90px;height:18px;margin-left:-45px;background:#8a8a8a;border-radius:4px}
+.clipHead{background:#f0ece0;color:#1d1a14;font:700 14px "Oswald";letter-spacing:.06em;padding:8px 10px 4px}
+#clipWho,.clipSub{background:#f0ece0;color:#3a2a14;font:13px "Special Elite";padding:2px 10px}
+.clipSub{font-weight:700;padding-bottom:6px}
+#clipList{background:#f0ece0;padding:2px 10px 8px;display:flex;flex-direction:column;gap:4px}
+.crit{display:flex;gap:10px;align-items:center;min-height:38px;border:1px solid #c8bfa4;background:#faf6ea;color:#1d1a14;font:15px "Special Elite";text-align:left;padding:4px 8px}
+.crit .ck{width:24px;height:24px;border:2px solid #3a2a14;display:grid;place-items:center;font:700 14px "PT Mono"}
+.crit.on{background:#f3d9d2}.crit.on .ck{color:#b3241b;border-color:#b3241b}
+#clipVerdict{background:#f0ece0;color:#3a2a14;font:13px "PT Mono";padding:6px 10px}
+.clipBtns{display:flex;gap:8px;margin-top:10px}.clipBtns .btn{flex:1;min-height:40px}
+.btn.kill{background:#6a1a12;border-color:#8a2a20}
+.clipHint{font:12px "PT Mono";color:#e6dfc4;opacity:.85;margin-top:8px;text-align:center}
+#refView{position:fixed;inset:0;z-index:30;display:grid;background:rgba(2,3,2,.55);padding:16px;overflow-y:auto}
+#refView>*{margin:auto}.refP{max-width:620px}
+#refBody h4{font:700 16px "Oswald";margin:10px 0 4px}#refBody ul,#refBody ol{margin:0;padding-left:22px}
+#tuneView{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:16}
+.tuneBox{width:min(520px,92vw);background:#1a1e18;border:2px solid #3a4232;padding:14px 16px;box-shadow:0 14px 30px rgba(0,0,0,.6)}
+.tuneTop{display:flex;justify-content:space-between;font:600 18px "Oswald"}#tuneFreq{font:20px "PT Mono";color:#9be08f}
+.dialTrack{position:relative;height:42px;margin:10px 0;background:#0b0f0c;border:1px solid #2c342e}
+.dialTicks{position:absolute;inset:0;background:repeating-linear-gradient(90deg,#3a4a3a 0 1px,transparent 1px 5%)}
+#tuneNeedle{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:#d04020;box-shadow:0 0 6px #d04020}
+.sigRow{display:flex;gap:10px;align-items:center;font-size:14px}.sigTrack{flex:1;height:10px;background:#0b0f0c;border:1px solid #2c342e}
+.sigTrack i{display:block;height:100%;width:0;background:#9be08f}
+#tuneState{font:14px "PT Mono";color:#c6e0b1;margin-top:6px}
+
+#cross.on{width:9px;height:9px;margin:-4.5px 0 0 -4.5px;background:#ffd77a;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 8px rgba(255,215,122,.7);transition:all .08s}
+#cross.pen{width:10px;height:10px;margin:-5px 0 0 -5px;background:transparent;border:2px solid #1d1a14;box-shadow:0 0 0 2px #e6dfc4;border-radius:50%}
+
+#hPlayers{white-space:pre-line}
+#tutBox{position:fixed;left:18px;bottom:96px;width:min(380px,90vw);z-index:12;background:rgba(14,17,15,.9);border:1px solid #c9a227;padding:10px 12px;pointer-events:auto}
+.tutHead{display:flex;justify-content:space-between;font:600 15px "Oswald";color:#ecd18c}.tutHead span{font:13px "PT Mono";opacity:.8}
+#tutText{font:15px/1.4 "Special Elite";color:#e6dfc4;margin:6px 0 8px}
+#tutSkip{min-height:34px;padding:2px 12px;font-size:14px;color:#e6dfc4;border-color:#5a5a4a}
+.tutRow{margin-right:auto;font:14px "Oswald";display:flex;gap:6px;align-items:center}
+#scraps{position:fixed;inset:0;pointer-events:none;z-index:14;overflow:hidden}
+#scraps i{position:absolute;bottom:22%;width:14px;height:10px;background:#f2eee2;box-shadow:0 1px 2px rgba(0,0,0,.4);animation:scrap 1s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes scrap{to{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
+/* v4: aligned documents, wrong entries underlined */
+#fvDocs .docTop{display:flex;gap:10px;align-items:flex-start;margin-bottom:4px}
+#fvDocs .docTop canvas{float:none;margin:0}
+#fvDocs .docTop>div{flex:1}
+.doc .r b.alt{text-decoration:underline wavy #c0241a;text-decoration-thickness:2px;text-underline-offset:3px;color:#1a2a7a}
+.doc canvas.alt{outline:3px dashed #c0241a;outline-offset:2px}
+.dayStrip{flex-basis:100%;text-align:center;font:15px "Special Elite";color:#f2e8c8;background:rgba(0,0,0,.35);padding:4px 10px;border-radius:2px}
+#fvDocs .doc.static .r{min-height:21px}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:40;transition:opacity .45s ease;display:grid;place-items:center;color:#d8cfb4;font:20px "Special Elite";text-align:center}
+#fade.on{opacity:1}
+#maskView{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;transition:opacity .4s;mix-blend-mode:multiply;background:radial-gradient(ellipse 80% 76% at 50% 50%,#ffd49c 0%,#ffc888 66%,#9a6a3a 81%,#4a2c14 88%,#120a04 94%,#000 100%)}
+#folderView{height:62%}
+#fvDocs{gap:16px}
+#fvDocs .doc.static{font-size:13.5px;width:330px;padding:8px 11px}
+#fvDocs .doc.static .r{min-height:19px}
+#fvDocs .docTop canvas{width:80px;height:100px}
+
+/* v5: the folder in the hand and opened */
+#folderHint{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:14;font:15px "Special Elite";color:#efe4c4;background:rgba(20,16,10,.72);padding:6px 14px;border:1px solid #6b5a3c;border-radius:2px;pointer-events:none}
+#folderOpen{position:fixed;inset:0;z-index:16;background:rgba(6,6,4,.55);display:flex;align-items:center;justify-content:center;pointer-events:none}
+.foWrap{display:flex;gap:18px;align-items:stretch;max-width:1180px;width:94%;max-height:92%}
+.foFolder{flex:1;position:relative;background:linear-gradient(90deg,#c0a46a 0,#b89a5c 49.6%,#8a7040 50%,#b89a5c 50.4%,#c0a46a 100%);border:3px solid #6b5228;border-radius:4px;box-shadow:0 18px 40px rgba(0,0,0,.7);padding:38px 20px 20px;display:flex;flex-direction:column;gap:10px;animation:foOpen .28s ease-out}
+@keyframes foOpen{from{transform:perspective(900px) rotateY(-24deg) scale(.92);opacity:.2}to{transform:none;opacity:1}}
+.foTab{position:absolute;top:-2px;left:28px;background:#a88a50;color:#3a2810;font:700 14px Oswald;letter-spacing:.12em;padding:5px 16px;border-radius:0 0 4px 4px}
+#foDay{text-align:center;font:14px "Special Elite";color:#3a2810}
+#foDocs{display:flex;gap:28px;justify-content:space-around;flex:1}
+.foPage{flex:1;display:flex;justify-content:center;align-items:flex-start}
+.foPage .doc.static{position:relative;cursor:default;font-size:16px;width:100%;max-width:360px;padding:12px 14px}
+.foPage .doc .r{min-height:26px;align-items:baseline}.foPage .doc .r span{min-width:132px}
+.foEmpty{font:16px "Special Elite";color:#5a4020;opacity:.75;margin-top:60px;text-align:center}
+.foSide{width:270px;background:rgba(20,16,10,.92);border:1px solid #6b5a3c;color:#e6dfc4;padding:14px 16px;font:14px/1.4 "Special Elite";animation:foOpen .28s ease-out}
+.foSide h4{margin:4px 0 6px;font:700 13px Oswald;letter-spacing:.1em;color:#d9b42a;text-transform:uppercase}
+.foSide ol{margin:0 0 10px;padding-left:18px}.foSide li{margin-bottom:5px}
+#foStatus{list-style:none;margin:0 0 10px;padding:0}#foStatus li{color:#c9a080}#foStatus li.ok{color:#9be08f}
+.foClose{margin-top:8px;padding:6px;border:1px dashed #8a7a5a;text-align:center;color:#ecd18c}
+
+/* v5: task bar, answers, parcels */
+#taskList{list-style:none;margin:8px 0 0;padding:6px 10px;max-width:330px;background:rgba(8,10,8,.55);border-left:3px solid #6b5a3c;font:13px/1.45 "Special Elite";color:#e6dfc4}
+#taskList:empty{display:none}
+#taskList li.done{color:#9be08f;opacity:.75}#taskList li.info{color:#c9b98a}
+#choiceBox{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:17;background:rgba(20,16,10,.92);border:1px solid #c9a227;padding:10px 16px;max-width:640px;color:#e6dfc4;font:15px "Special Elite"}
+.cbHead{font:700 13px Oswald;letter-spacing:.08em;color:#d9b42a;text-transform:uppercase;margin-bottom:6px}
+#choiceList{margin:0;padding-left:4px;list-style:none}#choiceList li{margin:4px 0}
+#parcelView{position:fixed;right:24px;top:40%;z-index:15;width:250px;background:#d9c9a0;color:#2a1a10;border:2px solid #6b5a3c;padding:10px 12px;font:14px "Special Elite";box-shadow:0 10px 24px rgba(0,0,0,.55);transform:rotate(-1.5deg)}
+.pvHead{font:700 12px Oswald;letter-spacing:.12em;border-bottom:1px solid rgba(0,0,0,.3);margin-bottom:6px}
+#pvTo{font:700 18px "Special Elite"}.pvSub{margin-top:6px;font:700 12px Oswald;letter-spacing:.08em;opacity:.7}
+#pvItems{margin:4px 0;padding-left:18px}.pvHint{font-size:12px;opacity:.8;margin-top:6px}
+
+/* the task bar sits on the right under the post stats; radio chatter keeps the left */
+#taskList{position:fixed;right:16px;top:236px;margin:0;max-width:300px;border-left:none;border-right:3px solid #6b5a3c;text-align:left}
+#hPlayers{max-width:300px}
+
+/* the day card: plain text on black that does not sit quite right */
+#dayCard{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;transition:opacity 1.2s}
+#dayCard.fade{opacity:0}
+#dayCardT{font-family:'Courier New',monospace;font-size:64px;letter-spacing:.5em;color:#d8d4c8;text-shadow:0 0 1px #fff;min-height:80px}
+#dayCardT span{display:inline-block}
+#dayCardS{margin-top:18px;font-family:'Courier New',monospace;font-size:14px;letter-spacing:.3em;color:#6a6660;min-height:20px}
+
+/* talking to a citizen through the glass */
+#talkUI{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);width:min(760px,92vw);z-index:40;background:rgba(14,16,14,.9);border:1px solid #4a4a3a;border-radius:6px;padding:14px 18px;color:#e8e2d0;font-family:Georgia,serif}
+#talkName{font-size:13px;letter-spacing:.12em;color:#c8b070;text-transform:uppercase;margin-bottom:6px}
+#talkText{font-size:17px;line-height:1.45;min-height:50px}
+#talkText .you{color:#8ab0c8}
+#talkQs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#talkQs button{background:#2a2c26;color:#e8e2d0;border:1px solid #5a5a4a;border-radius:4px;padding:6px 10px;font:14px Georgia,serif;cursor:pointer}
+#talkQs button:hover{background:#3a3c34}
+#talkQs button.asked{opacity:.5}
+
+.invite{margin-top:10px;padding:10px 12px;border:1px solid rgba(255,255,255,.14);border-radius:6px;background:rgba(0,0,0,.25);display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.4}
+.invite b{font-size:14px}
+#fullBtn{position:absolute;right:14px;bottom:14px;z-index:5}
