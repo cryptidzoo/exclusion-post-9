@@ -6,7 +6,7 @@
   function tex(c, rx, ry) {
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx || 1, ry || 1);
-    t.anisotropy = 4;
+    t.anisotropy = 8;
     return t;
   }
   function speckle(g, w, h, n, base, vary, alpha) {
@@ -18,6 +18,17 @@
     }
   }
 
+  /* age and dirt over a texture: rain streaks running down from the top, damp and grime gathered at the foot, mould
+     blooms, chipped spots, hairline cracks and dark smears; strength 0..1 */
+  function grunge(g, w, h, k, warm, noCrack) {
+    k = k == null ? 1 : k;
+    for (let i = 0; i < 30 * k; i++) { const x = Math.random() * w, ww = 2 + Math.random() * w * 0.04, len = h * (0.2 + Math.random() * 0.8); const gr = g.createLinearGradient(0, 0, 0, len); gr.addColorStop(0, 'rgba(20,22,16,' + (0.25 + Math.random() * 0.25) * k + ')'); gr.addColorStop(1, 'rgba(20,22,16,0)'); g.fillStyle = gr; g.fillRect(x, 0, ww, len); }
+    const foot = g.createLinearGradient(0, h * 0.62, 0, h); foot.addColorStop(0, 'rgba(28,30,18,0)'); foot.addColorStop(1, 'rgba(28,30,18,' + 0.6 * k + ')'); g.fillStyle = foot; g.fillRect(0, h * 0.62, w, h * 0.38);
+    for (let i = 0; i < 26 * k; i++) { const x = Math.random() * w, y = Math.random() * h, r = 6 + Math.random() * w * 0.08; const gr = g.createRadialGradient(x, y, 0, x, y, r); const c = Math.random() < 0.45 ? '34,44,26' : warm ? '90,60,30' : '24,22,20'; gr.addColorStop(0, 'rgba(' + c + ',' + (0.3 + Math.random() * 0.3) * k + ')'); gr.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+    for (let i = 0; i < 40 * k; i++) { g.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '200,196,186' : '18,18,16') + ',' + (0.2 + Math.random() * 0.3) + ')'; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 1 + Math.random() * 5, 1 + Math.random() * 3, Math.random() * 3, 0, 7); g.fill(); }
+    g.lineCap = 'round';
+    if (!noCrack) for (let i = 0; i < 7 * k; i++) { let x = Math.random() * w, y = Math.random() * h, a = Math.random() * 6.28; g.strokeStyle = 'rgba(14,14,12,' + (0.4 + Math.random() * 0.35) + ')'; let lw = 1.8; for (let s = 0; s < 10; s++) { g.lineWidth = lw; g.beginPath(); g.moveTo(x, y); a += (Math.random() - 0.5) * 1.1; x += Math.cos(a) * (4 + Math.random() * 10); y += Math.sin(a) * (4 + Math.random() * 10); g.lineTo(x, y); g.stroke(); lw = Math.max(0.6, lw * 0.88); } }
+  }
   function make(name) {
     if (cache[name]) return cache[name];
     let c, g, t;
@@ -45,12 +56,13 @@
         t = tex(c, 2, 1.2); break;
       }
       case 'concrete': {
-        c = canvas(256, 256); g = c.getContext('2d');
-        g.fillStyle = '#6f716b'; g.fillRect(0, 0, 256, 256);
-        speckle(g, 256, 256, 3000, 110, 80, 0.2);
+        c = canvas(512, 512); g = c.getContext('2d');
+        g.fillStyle = '#6c6d66'; g.fillRect(0, 0, 512, 512);
+        speckle(g, 512, 512, 12000, 110, 80, 0.2);
         g.fillStyle = 'rgba(40,45,35,.25)';
-        for (let i = 0; i < 18; i++) { g.fillRect(Math.random() * 256, 0, 1 + Math.random() * 2, 256 * Math.random()); }
-        g.strokeStyle = 'rgba(30,30,30,.4)'; g.lineWidth = 2; g.strokeRect(0, 0, 256, 256);
+        for (let i = 0; i < 30; i++) { g.fillRect(Math.random() * 512, 0, 1 + Math.random() * 3, 512 * Math.random()); }
+        grunge(g, 512, 512, 0.25); // interiors stay tidy (Julian): a light touch of age, the cracks come as decals
+        g.strokeStyle = 'rgba(30,30,30,.45)'; g.lineWidth = 3; g.strokeRect(0, 0, 512, 512);
         t = tex(c); break;
       }
       case 'asphalt': {
@@ -74,7 +86,9 @@
           const v = 70 + Math.random() * 25; g.fillStyle = `rgb(${v + 18 | 0},${v | 0},${v - 22 | 0})`; g.fillRect(0, i * 32, 256, 32);
           g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, i * 32, 256, 2);
           for (let k = 0; k < 40; k++) { g.fillStyle = 'rgba(30,20,10,.25)'; g.fillRect(Math.random() * 256, i * 32 + Math.random() * 30, 20 + Math.random() * 60, 1); }
+          for (let k = 0; k < 2; k++) { g.fillStyle = 'rgba(20,14,8,.5)'; g.beginPath(); g.arc(Math.random() * 256, i * 32 + 16, 1.5 + Math.random() * 2, 0, 7); g.fill(); }
         }
+        grunge(g, 256, 256, 0.18, true, true);
         t = tex(c); break;
       }
       case 'wallpaper': {
@@ -84,9 +98,11 @@
         g.fillStyle = '#2f3a2c'; g.fillRect(0, 62, 128, 4);
         speckle(g, 128, 128, 800, 60, 60, 0.15);
         g.fillStyle = 'rgba(60,40,20,.25)'; for (let i = 0; i < 6; i++) g.fillRect(Math.random() * 128, 66 + Math.random() * 20, 2, 30 + Math.random() * 40);
+        for (let i = 0; i < 4; i++) { g.fillStyle = 'rgba(150,145,130,.55)'; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 3 + Math.random() * 8, 2 + Math.random() * 6, Math.random() * 3, 0, 7); g.fill(); }
+        grunge(g, 128, 128, 0.12, true, true);
         t = tex(c); break;
       }
-      case 'metal': {
+      case 'metal': { // the original rusted metal (Julian): same inside and out, no cracks, no added grime
         c = canvas(128, 128); g = c.getContext('2d');
         for (let x = 0; x < 128; x++) { const v = 85 + Math.sin(x / 128 * Math.PI * 16) * 22; g.fillStyle = `rgb(${v | 0},${v + 4 | 0},${v | 0})`; g.fillRect(x, 0, 1, 128); }
         for (let i = 0; i < 20; i++) { g.fillStyle = 'rgba(110,50,20,.3)'; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 4 + Math.random() * 12, 2 + Math.random() * 20, 0, 0, Math.PI * 2); g.fill(); }
@@ -97,6 +113,8 @@
         g.fillStyle = '#3c3a33'; g.fillRect(0, 0, 128, 128);
         for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 90 + Math.random() * 20; g.fillStyle = (x + y) % 2 ? `rgb(${v | 0},${v - 6 | 0},${v - 16 | 0})` : `rgb(${v - 40 | 0},${v - 44 | 0},${v - 46 | 0})`; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); }
         speckle(g, 128, 128, 600, 40, 40, 0.2);
+        for (let i = 0; i < 3; i++) { const x = (Math.random() * 4 | 0) * 32, y = (Math.random() * 4 | 0) * 32; g.strokeStyle = 'rgba(10,10,8,.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + 4, y + Math.random() * 30); g.lineTo(x + 16, y + 14); g.lineTo(x + 28, y + Math.random() * 30); g.stroke(); }
+        grunge(g, 128, 128, 0.1, false, true);
         t = tex(c, 4, 4); break;
       }
       // ---- the quarantine block: textures laid out per 3 m of wall (UVs are in world metres / 3) ----
@@ -175,7 +193,7 @@
     });
     // grime
     for (let i = 0; i < 10; i++) { g.fillStyle = 'rgba(60,40,20,.18)'; g.fillRect(Math.random() * w, Math.random() * h * 0.4, 3, h * Math.random()); }
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
   }
   function trefoil() {
     const c = canvas(256, 256), g = c.getContext('2d');
@@ -221,7 +239,7 @@
       for (let k = 0; k < n; k++) { const x0 = 60 + k * 75; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(x0 + i * 13, 60); g.lineTo(x0 + i * 13 + r.range(-4, 4), 170); g.stroke(); } g.beginPath(); g.moveTo(x0 - 8, 150); g.lineTo(x0 + 52, 80); g.stroke(); }
       g.font = '700 34px Impact, sans-serif'; g.fillText(r.pick(['DAYS', 'GONE', 'TAKEN']), 70, 225);
     }
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
   }
 
   // hand-scrawled words on a transparent canvas: scratched, painted or written with a finger
@@ -245,7 +263,7 @@
       }
     });
     if (o.tally) { g.lineWidth = 3; for (let k = 0; k < o.tally; k++) { const gx = 20 + (k % 8) * 58, gy = h - 70 + Math.floor(k / 8) * -62; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(gx + i * 9, gy); g.lineTo(gx + i * 9 + r.range(-3, 3), gy + 46); g.stroke(); } g.beginPath(); g.moveTo(gx - 5, gy + 36); g.lineTo(gx + 36, gy + 8); g.stroke(); } }
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
   }
   // a child's crayon drawing: little houses, a tall many-eyed thing carrying a stick figure away
   function crayon() {
@@ -290,7 +308,7 @@
     for (let i = 0; i < 9; i++) g.fillRect(r.range(0, w), 0, r.range(2, 6), h);
     g.globalCompositeOperation = 'source-over';
     g.fillStyle = o.color || 'rgba(150,30,22,.85)'; for (let i = 0; i < 26; i++) { const x = r.range(w * 0.1, w * 0.9); g.fillRect(x, h * 0.78, 3, r.range(10, 40)); }
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
   }
   function clockFace() {
     const c = canvas(256, 256), g = c.getContext('2d');

@@ -14,17 +14,19 @@
     // so one guard alone cannot bring it down, two can
     mutant:   { i: 8, hp: 100, speed: 2.0, dmg: 15, fence: 12, r: 0.42, h: 1.85, bounty: 3, pitch: 80, name: 'Mutant', regen: 8 },
     // a heavier mutant: triple the health, a little slower
-    tank:     { i: 9, hp: 300, speed: 1.55, dmg: 25, fence: 24, r: 0.58, h: 2.35, bounty: 9, pitch: 48, name: 'Tank', regen: 8 },
+    tank:     { i: 9, hp: 500, speed: 1.55, dmg: 25, fence: 24, r: 0.58, h: 2.35, bounty: 9, pitch: 48, name: 'Tank', regen: 8 },
     // day 10: a huge, thick mutant that knuckle-walks like a gorilla: ten times a mutant's health,
     // double its damage, one blow kills a guard, and it lunges across the ground at you
     behemoth: { i: 10, hp: 1000, speed: 1.9, dmg: 30, fence: 70, r: 1.05, h: 3.3, bounty: 80, pitch: 26, name: 'The Behemoth' },
     // every third night: a towering mutant that tears through the quarantine zone's fence and the cell
     // walls and carries the people inside off into the forest
-    mega: { i: 11, hp: 1200, speed: 1.75, dmg: 40, fence: 22, r: 1.45, h: 6.0, bounty: 60, pitch: 20, name: 'The Mega Mutant' },
+    mega: { i: 11, hp: 1500, speed: 1.75, dmg: 40, fence: 22, r: 1.45, h: 7.8, bounty: 60, pitch: 20, name: 'The Mega Mutant' },
     // small, quick mutants that run in a pack around a brute (night 5)
     brood: { i: 12, hp: 45, speed: 2.7, dmg: 8, fence: 6, r: 0.3, h: 1.15, bounty: 2, pitch: 150, name: 'Brood', regen: 4 },
     // day 8, in Kamenka: big, hunched, 350 health, but it hits no harder than a mutant: a two-fisted slam
-    hulk: { i: 13, hp: 350, speed: 1.6, dmg: 15, fence: 20, r: 0.75, h: 2.9, bounty: 10, pitch: 38, name: 'Large mutant' }
+    hulk: { i: 13, hp: 500, speed: 1.6, dmg: 15, fence: 20, r: 0.75, h: 2.9, bounty: 10, pitch: 38, name: 'Large mutant' },
+    // day 3, the radio base: a huge grey spider with tentacles and spikes (radiobase.js steers, builds and animates it)
+    spider: { i: 14, hp: 3200, speed: 5.0, dmg: 20, fence: 0, r: 1.5, h: 2.6, bounty: 50, pitch: 30, name: 'The Spider' }
   };
   const BY_I = Object.keys(TYPES);
   const flesh = () => new THREE.MeshStandardMaterial({ color: 0x5e4c44, roughness: 0.9 });
@@ -32,13 +34,25 @@
   const eyeM = new THREE.MeshBasicMaterial({ color: 0xff3020 });
   function S(r, m, x, y, z, p, sx, sy, sz) { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), m); s.position.set(x, y, z); if (sx) s.scale.set(sx, sy, sz); p.add(s); return s; }
   function C(r1, r2, h, m, x, y, z, p) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 8), m); c.position.set(x, y, z); p.add(c); return c; }
+  // the mutants' skin: raw pink-red, mottled darker, with purple veins branching over it (drawn once, shared)
+  let _mskin = null;
+  function mutantSkinTex() {
+    if (_mskin) return _mskin;
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = EP.RNG(808);
+    g.fillStyle = '#c8968a'; g.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 260; k++) { const x = r.range(0, 256), y = r.range(0, 256), rr = r.range(4, 22); g.fillStyle = 'rgba(' + (r.range(0, 1) < 0.5 ? '120,50,45' : '230,180,165') + ',' + r.range(0.05, 0.18) + ')'; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); }
+    g.lineCap = 'round';
+    for (let k = 0; k < 22; k++) { let x = r.range(0, 256), y = r.range(0, 256), a = r.range(0, 6.28), w = r.range(1.2, 2.6); g.strokeStyle = 'rgba(80,30,60,' + r.range(0.35, 0.7) + ')'; for (let s2 = 0; s2 < 9; s2++) { g.lineWidth = w; g.beginPath(); g.moveTo(x, y); a += r.range(-0.6, 0.6); x += Math.cos(a) * r.range(6, 14); y += Math.sin(a) * r.range(6, 14); g.lineTo(x, y); g.stroke(); w *= 0.88; if (r.range(0, 1) < 0.25) { g.lineWidth = w * 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a + 1.2) * 10, y + Math.sin(a + 1.2) * 10); g.stroke(); } } }
+    _mskin = new THREE.CanvasTexture(c); _mskin.wrapS = _mskin.wrapT = THREE.RepeatWrapping; _mskin.encoding = THREE.sRGBEncoding; _mskin.anisotropy = 8; return _mskin;
+  }
   function limb(len, r, m) { const g = new THREE.Group(); const c = C(r, r * 0.7, len, m, 0, -len / 2, 0, g); c.userData.len = len; return g; }
 
   function build(type, seed) {
+    if (type === 'spider' && EP.rb) return EP.rb.buildSpider(seed);
     const g = new THREE.Group(); const u = { type, limbs: [], phase: Math.random() * 10, mats: [] };
     const fm = flesh(), dm = dark(); u.mats.push(fm, dm);
     if (type === 'tank') {
-      const inner = build('mutant', seed); const u2 = inner.userData; inner.scale.set(1.35, 1.3, 1.4); g.add(inner);
+      const inner = build('mutant', seed); const u2 = inner.userData; inner.scale.set(1.35, 1.3, 1.4); g.add(inner); (u2.fangs || []).forEach((f) => { f.visible = false; });
       const plate = new THREE.MeshStandardMaterial({ color: 0x3a3630, roughness: 0.6, metalness: 0.2 });
       for (let k = 0; k < 6; k++) { const pl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.05), plate); pl.position.set((k % 2 ? 0.08 : -0.08), 1.0 + Math.floor(k / 2) * 0.17, 0.16); pl.rotation.x = 0.3; u2.body.add(pl); }
       const hump = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), plate); hump.position.set(0, 1.45, -0.14); u2.body.add(hump);
@@ -46,7 +60,7 @@
     }
     if (type === 'hulk') {
       // a mutant grown huge: wide shoulders, long heavy arms, a hump of grey growths on its back
-      const inner = build('mutant', seed); const u2 = inner.userData; inner.scale.set(1.75, 1.55, 1.7); g.add(inner);
+      const inner = build('mutant', seed); const u2 = inner.userData; inner.scale.set(1.75, 1.55, 1.7); g.add(inner); (u2.fangs || []).forEach((f) => { f.visible = false; });
       const growth = new THREE.MeshStandardMaterial({ color: 0x4a3a40, roughness: 0.8 }), vein = new THREE.MeshStandardMaterial({ color: 0x3a1a3a, emissive: 0x6a1a8a, emissiveIntensity: 0.6 });
       for (let k = 0; k < 7; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.09 + (k % 3) * 0.04, 8, 6), growth); b.position.set((k % 2 ? 0.1 : -0.1) + Math.sin(k) * 0.05, 1.2 + (k % 4) * 0.09, -0.16 - (k % 3) * 0.03); u2.body.add(b); }
       for (let k = 0; k < 4; k++) { const v = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.3, 0.015), vein); v.position.set(-0.12 + k * 0.08, 1.15, 0.17); v.rotation.z = (k - 1.5) * 0.3; u2.body.add(v); }
@@ -90,16 +104,37 @@
         let par = base;
         for (let j = 0; j < 8; j++) { const jg = new THREE.Group(); jg.position.y = j ? 0.4 : 0; par.add(jg); C(Math.max(0.03, 0.16 - j * 0.018), Math.max(0.035, 0.18 - j * 0.018), 0.44, inky, 0, 0.2, 0, jg); if (j % 2 === 1) { const sk = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 4), inky); sk.position.set(0, 0.2, -0.12 + j * 0.004); sk.rotation.x = -1.2; jg.add(sk); } u.tents.push({ g: jg, t, j }); par = jg; }
       }
-      // the head: low and forward, six black eyes, a split jaw and a glowing throat
+      /* the head: a long, eyeless skull with a crown of bone. Its whole face splits open sideways: two hinged
+         cheek-mandibles packed with hooked teeth swing apart and a lower jaw drops, baring a wet red maw with a
+         ring of teeth round a glowing throat */
       const head = new THREE.Group(); head.position.set(0, 3.5, 1.4); body.add(head); u.head = head;
-      head.scale.setScalar(1.35);
-      S(0.44, skin, 0, 0, 0, head, 0.95, 0.8, 1.25);
-      for (let k = 0; k < 2; k++) { const hn = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.75, 6), bone); hn.position.set(k ? 0.3 : -0.3, 0.3, -0.1); hn.rotation.set(-0.9, 0, k ? -0.5 : 0.5); head.add(hn); }
-      [[-0.17, 0.13, 0.42], [0.17, 0.13, 0.42], [-0.29, 0.02, 0.34], [0.29, 0.02, 0.34], [-0.1, 0.27, 0.36], [0.1, 0.27, 0.36]].forEach((q, k) => { S(k < 2 ? 0.1 : 0.08, blackEye, q[0], q[1], q[2], head, 1, 0.85, 0.7); });
-      const jaw = new THREE.Group(); jaw.position.set(0, -0.18, 0.15); head.add(jaw); u.jaw = jaw;
-      const jm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.55), skin); jm.position.set(0, -0.05, 0.22); jaw.add(jm);
-      for (let k = -5; k <= 5; k++) { const tt = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.14, 4), bone); tt.position.set(k * 0.042, 0.05, 0.47); jaw.add(tt); const tu = tt.clone(); tu.rotation.x = Math.PI; tu.position.set(k * 0.042, -0.1, 0.5); head.add(tu); }
-      S(0.16, glow, 0, -0.14, 0.34, head, 1.3, 0.8, 1); S(0.09, hot, 0, -0.14, 0.42, head);
+      head.scale.setScalar(1.5);
+      const gum = new THREE.MeshStandardMaterial({ color: 0x7a1410, roughness: 0.25, metalness: 0.05, emissive: 0x3a0402, emissiveIntensity: 0.7 });
+      const fang = new THREE.MeshStandardMaterial({ color: 0xe8dcc0, roughness: 0.25, metalness: 0.05 });
+      S(0.46, skin, 0, 0.12, -0.12, head, 0.82, 0.72, 1.5);                     // the long smooth skull, no eyes at all
+      S(0.3, skin, 0, 0.3, -0.5, head, 1.1, 0.7, 1.2);                          // the swell at the back of it
+      for (let k = 0; k < 6; k++) { const cr = new THREE.Mesh(new THREE.ConeGeometry(0.05 - k * 0.004, 0.42 - k * 0.03, 5), bone); cr.position.set(0, 0.42 - k * 0.02, 0.05 - k * 0.16); cr.rotation.x = -1.0 - k * 0.08; head.add(cr); }
+      for (let k = 0; k < 2; k++) { const hn = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.9, 6), bone); hn.position.set(k ? 0.28 : -0.28, 0.28, -0.35); hn.rotation.set(-1.15, 0, k ? -0.55 : 0.55); head.add(hn); }
+      // the maw behind the face: red, wet, a ring of teeth round the burning throat
+      S(0.3, gum, 0, -0.12, 0.38, head, 1.15, 0.9, 0.7);
+      for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, tt = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.12, 4), fang); tt.position.set(Math.cos(a) * 0.15, -0.12 + Math.sin(a) * 0.12, 0.56); tt.rotation.z = a + Math.PI / 2; head.add(tt); }
+      S(0.12, glow, 0, -0.12, 0.5, head, 1.2, 1, 0.6); S(0.07, hot, 0, -0.12, 0.55, head);
+      // the cheek-mandibles: hinged at the back of the face, each one a curved blade of skin lined with hooked teeth
+      u.mand = [-1, 1].map((sd) => {
+        const hg = new THREE.Group(); hg.position.set(sd * 0.2, -0.06, 0.18); hg.userData.sd = sd; head.add(hg);
+        const plate = S(0.32, skin, sd * 0.06, 0, 0.3, hg, 0.48, 0.95, 1.3);
+        void plate; S(0.24, gum, -sd * 0.05, 0, 0.33, hg, 0.25, 0.72, 1.1);
+        for (let k = 0; k < 7; k++) { const tt = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.17 + (k % 2) * 0.06, 4), fang); tt.position.set(-sd * 0.09, 0.2 - k * 0.065, 0.32 + Math.sin(k * 0.6) * 0.12); tt.rotation.z = sd * Math.PI / 2; tt.rotation.y = sd * 0.25; hg.add(tt); }
+        const hook = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.36, 5), bone); hook.position.set(-sd * 0.02, -0.05, 0.68); hook.rotation.set(Math.PI / 2, 0, 0); hook.rotation.z = -sd * 0.5; hg.add(hook);
+        return hg;
+      });
+      // the lower jaw drops open under them: long fangs along its edge
+      const jaw = new THREE.Group(); jaw.position.set(0, -0.26, 0.12); head.add(jaw); u.jaw = jaw;
+      const jm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.62), skin); jm.position.set(0, -0.05, 0.25); jaw.add(jm);
+      S(0.16, gum, 0, 0.01, 0.28, jaw, 1, 0.3, 1.6);
+      for (let k = -3; k <= 3; k++) { const tt = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.2 + (Math.abs(k) % 2) * 0.08, 4), fang); tt.position.set(k * 0.045, 0.08, 0.53 - Math.abs(k) * 0.03); jaw.add(tt); }
+      // strings of drool between the jaws
+      for (let k = 0; k < 4; k++) { const dr = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.004, 0.32, 3), gum); dr.position.set(-0.12 + k * 0.08, -0.22, 0.48); head.add(dr); }
       // long arms that reach the ground, four huge claws on each hand
       u.arms = [-1, 1].map((sd) => {
         const sh = new THREE.Group(); sh.position.set(sd * 1.2, 3.55, 0.45); body.add(sh);
@@ -120,7 +155,7 @@
         return { sh, el, hand };
       });
       u.carrySlot = new THREE.Group(); u.carrySlot.position.set(0, -0.2, 0.35); u.arms[1].hand.add(u.carrySlot);
-      g.scale.setScalar(1.4); // bigger than a truck cab, bent low over its knuckles
+      g.scale.setScalar(1.85); // taller than a house, bent low over its knuckles
       g.userData = u; return g;
     }
     if (type === 'behemoth') {
@@ -144,7 +179,7 @@
       const skin = new THREE.MeshStandardMaterial({ color: 0x4e4a40, roughness: 0.95, map: EP.visitors.decayTex() });
       const rag = new THREE.MeshStandardMaterial({ color: 0x2e2a22, roughness: 1 });
       const bone = new THREE.MeshStandardMaterial({ color: 0xcfc2a2, roughness: 0.5 });
-      const blackEye = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.02, metalness: 0.4 });
+      const blackEye = new THREE.MeshStandardMaterial({ color: 0xff1408, emissive: 0xff1006, emissiveIntensity: 1.6, roughness: 0.2 }); // red eyes that glow in the dark (Julian)
       u.mats.push(skin);
       const body = new THREE.Group(); g.add(body); u.body = body;
       const torso = C(0.16, 0.19, 0.68, skin, 0, 1.18, 0.02, body); torso.rotation.x = 0.28;
@@ -166,6 +201,22 @@
       [-1, 1].forEach((sd) => { const l = limb(0.82, 0.06, rag); l.position.set(sd * 0.1, 0.82, 0); body.add(l); u.limbs.push(l); });
       // spikes out of the back
       for (let k = 0; k < 5; k++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.22, 5), bone); sp.position.set((k - 2) * 0.06, 1.25 + (k % 2) * 0.12, -0.16); sp.rotation.x = -1.0; body.add(sp); }
+      // fangs: two long, yellowed canines over the lip (the small ones keep them; the big ones lose them in build)
+      u.fangs = [-1, 1].map((sd) => { const f = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.075, 5), bone); f.position.set(sd * 0.032, -0.06, 0.115); f.rotation.x = Math.PI + 0.12; head.add(f); return f; });
+      // tentacles out of the back (Julian): wet, tapering, each a chain of segments that coils and reaches
+      const tent = new THREE.MeshStandardMaterial({ color: 0x3e2a2a, roughness: 0.35, metalness: 0.05 }), sucker = new THREE.MeshStandardMaterial({ color: 0x6a4040, roughness: 0.5 });
+      u.tents = [];
+      [[-0.09, 1.38, -0.7, 0.5], [0.09, 1.38, 0.7, 0.5], [-0.07, 1.18, -1.2, 0.9], [0.07, 1.18, 1.2, 0.9]].forEach(([x, y, yaw, up], i) => {
+        const root = new THREE.Group(); root.position.set(x, y, -0.15); root.rotation.set(-0.9 - up * 0.3, yaw * 0.6, yaw * 0.4); body.add(root);
+        const segs = []; let parent = root, r = 0.05;
+        for (let k = 0; k < 8; k++) {
+          const L = 0.17 - k * 0.01, sg = new THREE.Group(); sg.position.y = k ? segs[k - 1].userData.L : 0; parent.add(sg);
+          const c = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.82, r, L, 6), tent); c.position.y = L / 2; sg.add(c);
+          if (k % 2) { const su = new THREE.Mesh(new THREE.SphereGeometry(r * 0.45, 5, 4), sucker); su.position.set(0, L / 2, r * 0.8); sg.add(su); }
+          sg.userData.L = L; segs.push(sg); parent = sg; r *= 0.84;
+        }
+        u.tents.push({ segs, ph: i * 1.7 + Math.random() * 2, sp: 1.6 + Math.random() * 0.8 });
+      });
       u.limbs = [u.limbs[0], u.limbs[1], u.limbs[2], u.limbs[3]];
     } else if (type === 'husk' || type === 'screamer') {
       const body = new THREE.Group(); g.add(body); u.body = body;
@@ -236,16 +287,25 @@
     return g;
   }
 
+  // the mega's face opens with its jaw: the two cheek-mandibles swing apart, and twitch while it is open
+  function megaFace(u, p) {
+    if (!u.mand) return; const o = EP.clamp((u.jaw.rotation.x - 0.1) / 0.9, 0, 1);
+    u.mand.forEach((m) => { m.rotation.y = m.userData.sd * (-0.14 + o * 1.1 + Math.sin(p * 13 + m.userData.sd) * 0.05 * o); m.rotation.z = -m.userData.sd * o * 0.18; });
+  }
   function animate(g, dt, st, speedFrac, lit) {
+    if (g.userData.spider) { EP.rb.animSpider(g, dt, st, speedFrac, g.userData.hpF); return; }
+    if (g.userData.type === 'mutant' && EP.m3d && EP.m3d.animMutant(g, dt, st, speedFrac)) { g.userData.phase += dt * (0.5 + speedFrac); return; }
     const u = g.userData; u.phase += dt * (0.5 + speedFrac);
     const p = u.phase, t = u.type;
     if (u.cutTents) u.cutTents.forEach((tn) => tn.chain.forEach((c, i) => { if (i) { c.rotation.x = 0.32 + Math.sin(p * 2.2 + tn.ph + i * 0.7) * (st === 2 ? 0.05 : 0.2); c.rotation.z = Math.sin(p * 1.6 + tn.ph + i) * 0.12; } }));
-    if (st === 2) { // dying
-      u.die = Math.min(1, (u.die || 0) + dt * 1.8);
-      if (u.body) { u.body.rotation.x = -EP.smooth(u.die) * 1.45; u.body.position.y = -u.die * 0.15; }
-      return;
+    if (u.tents) { // the back tentacles coil and reach, faster when it attacks, limp once it is dead
+      const tt = performance.now() / 1000, k2 = st === 2 ? 0.15 : st === 1 ? 2.2 : 1;
+      u.tents.forEach((T) => T.segs.forEach((sg, k) => { const w = tt * T.sp * k2 + T.ph - k * 0.7; sg.rotation.x = Math.sin(w) * (0.18 + k * 0.03) + (st === 2 ? 0.25 : -0.08); sg.rotation.z = Math.cos(w * 0.8) * (0.14 + k * 0.025); }));
     }
+    if (st === 2) { ragdoll(u, dt); return; }
+    if (u.rd) u.rd = null;
     const attack = st === 1;
+    u.atk = attack ? (u.atk || 0) + dt : 0;
     if (t === 'hulk') {
       // a heavy rolling walk, hunched; the attack is both fists raised high and brought down together
       const s = Math.sin(p * 3.0);
@@ -256,15 +316,34 @@
         const k = (p % 1.6) / 1.6, up = k < 0.56 ? k / 0.56 : k < 0.69 ? 1 - (k - 0.56) / 0.13 : 0;
         const a = -0.6 - up * 2.5; u.limbs[0].rotation.x = a; u.limbs[1].rotation.x = a; u.body.rotation.x = 0.35 - up * 0.5 + (k > 0.56 && k < 0.8 ? 0.35 : 0);
         u.limbs[0].rotation.z = 0.25 * up; u.limbs[1].rotation.z = -0.25 * up;
-      } else { u.limbs[0].rotation.x = -0.4 + Math.sin(p * 3) * 0.35 * speedFrac; u.limbs[1].rotation.x = -0.4 - Math.sin(p * 3) * 0.35 * speedFrac; u.limbs[0].rotation.z = 0; u.limbs[1].rotation.z = 0; }
+      } else { u.limbs[0].rotation.x = -0.3 + Math.sin(p * 3) * 0.6 * speedFrac; u.limbs[1].rotation.x = -0.3 - Math.sin(p * 3) * 0.6 * speedFrac; u.limbs[0].rotation.z = 0.3 + Math.sin(p * 1.5) * 0.12; u.limbs[1].rotation.z = -0.3 - Math.sin(p * 1.5 + 1) * 0.12; u.body.rotation.y = Math.sin(p * 3) * 0.14 * speedFrac; u.body.rotation.z = Math.sin(p * 1.5) * 0.07; }
       if (u.jaw) u.jaw.scale.y = attack ? 1.6 : 1;
     } else if (t === 'husk' || t === 'screamer' || t === 'mutant' || t === 'tank' || t === 'brood') {
-      const s = Math.sin(p * 4.2);
-      u.limbs[2].rotation.x = s * 0.45 * speedFrac; u.limbs[3].rotation.x = -s * 0.45 * speedFrac;
-      u.limbs[0].rotation.x = -1.2 + (attack ? Math.sin(p * 12) * 0.8 : Math.sin(p * 2) * 0.1);
-      u.limbs[1].rotation.x = -1.2 + (attack ? -Math.sin(p * 12) * 0.8 : Math.cos(p * 2) * 0.1);
-      u.body.rotation.z = Math.sin(p * 2.1) * 0.08;
-      if (Math.random() < 0.02) u.head.rotation.z = (Math.random() - 0.5) * 0.8;
+      /* an open, lurching walk: long strides, the arms swinging loose and wide against the legs, the torso twisting
+         and rolling with every step. The attack is a real swing: one arm wound up high and back, whipped down and
+         across with the whole body turning into it, then the other arm. */
+      const s = Math.sin(p * 4.2), c = Math.cos(p * 4.2), sf = speedFrac, A0 = u.limbs[0], A1 = u.limbs[1];
+      u.limbs[2].rotation.x = s * 0.62 * sf; u.limbs[3].rotation.x = -s * 0.62 * sf;
+      u.limbs[2].rotation.z = 0.06; u.limbs[3].rotation.z = -0.06;
+      if (attack) {
+        const per = t === 'tank' ? 1.3 : 1.15, k = (u.atk % per) / per, which = Math.floor(u.atk / per) % 2, sd = which ? -1 : 1;
+        const wind = k < 0.42 ? EP.smooth(k / 0.42) : k < 0.56 ? 1 - EP.smooth((k - 0.42) / 0.14) : 0;
+        const strike = k < 0.42 ? 0 : k < 0.56 ? EP.smooth((k - 0.42) / 0.14) : 1 - EP.smooth((k - 0.56) / 0.44);
+        const S2 = which ? A1 : A0, O = which ? A0 : A1;
+        S2.rotation.x = -0.5 - wind * 2.3 + strike * 0.3; S2.rotation.z = sd * (wind * 0.75 - strike * 0.9);
+        O.rotation.x = -0.9 + wind * 0.4 - strike * 0.3; O.rotation.z = -sd * (0.25 + strike * 0.2);
+        u.body.rotation.y = sd * (-wind * 0.45 + strike * 0.55); u.body.rotation.x = 0.05 + strike * 0.28 - wind * 0.12; u.body.rotation.z = 0;
+        u.body.position.y = -strike * 0.05;
+      } else {
+        // arms swing against the legs, loose and wide; at rest they hang and sway
+        const sw = 0.25 + 0.55 * sf;
+        A0.rotation.x = -0.32 - s * sw; A1.rotation.x = -0.32 + s * sw;
+        A0.rotation.z = 0.28 + Math.sin(p * 2.1) * 0.14 + sf * 0.12; A1.rotation.z = -0.28 - Math.sin(p * 2.1 + 1.3) * 0.14 - sf * 0.12;
+        u.body.rotation.y = s * 0.2 * sf; u.body.rotation.x = EP.damp(u.body.rotation.x, 0.08 * sf, 6, dt);
+        u.body.rotation.z = Math.sin(p * 2.1) * (0.06 + 0.06 * sf); u.body.position.y = Math.abs(c) * 0.06 * sf;
+      }
+      if (Math.random() < 0.02) u.head.rotation.z = (Math.random() - 0.5) * 0.8; else u.head.rotation.z = EP.damp(u.head.rotation.z, 0, 3, dt);
+      u.head.rotation.x = attack ? -0.15 : Math.sin(p * 2.1) * 0.12;
       if (u.jaw) u.jaw.scale.y = attack || t === 'screamer' ? 1 + Math.abs(Math.sin(p * 8)) : 1;
     } else if (t === 'crawler') {
       u.limbs.forEach((l, i) => { l.rotation.x = Math.sin(p * 14 + i * 1.7) * 0.5 * speedFrac; });
@@ -286,8 +365,9 @@
     } else if (t === 'brute') {
       const s = Math.sin(p * 2.6);
       u.limbs[2].rotation.x = s * 0.4 * speedFrac; u.limbs[3].rotation.x = -s * 0.4 * speedFrac;
-      u.limbs[0].rotation.x = attack ? -Math.abs(Math.sin(p * 5)) * 2.2 : s * 0.3; u.limbs[1].rotation.x = attack ? -Math.abs(Math.cos(p * 5)) * 2.2 : -s * 0.3;
-      u.body.rotation.z = s * 0.06;
+      u.limbs[0].rotation.x = attack ? -Math.abs(Math.sin(p * 5)) * 2.2 : -s * 0.55 * Math.max(0.3, speedFrac); u.limbs[1].rotation.x = attack ? -Math.abs(Math.cos(p * 5)) * 2.2 : s * 0.55 * Math.max(0.3, speedFrac);
+      u.limbs[0].rotation.z = 0.25 + Math.sin(p * 1.3) * 0.1; u.limbs[1].rotation.z = -0.25 - Math.sin(p * 1.3 + 1) * 0.1;
+      u.body.rotation.z = s * 0.08; u.body.rotation.y = attack ? Math.sin(p * 5) * 0.3 : s * 0.12 * speedFrac;
     } else if (t === 'mimic') {
       if (u.human) {
         const hostile = st === 3;
@@ -308,6 +388,7 @@
       u.head.rotation.x = L(0, -0.55, up) + (k > 0.8 && k < 2.0 ? Math.sin(k * 30) * 0.03 : 0); u.jaw.rotation.x = L(0.12, 1.1, up);
       u.legs[0].rotation.x = 0.05; u.legs[1].rotation.x = -0.05;
       { const q = 1 + Math.sin(p * 9) * 0.15 * up; u.core.scale.set(q, 1.3 * q, 0.7 * q); } u.vein.emissiveIntensity = 1.6 + up * 1.4 + Math.sin(p * 12) * 0.6;
+      megaFace(u, p);
       if (k > 4.3) u.script = null;
     } else if (t === 'mega' && u.script) {
       // the scripted fist slam: it rears up, locks both fists overhead, brings them down on the jeep, then roars
@@ -321,7 +402,7 @@
       u.body.rotation.x = bx; u.body.position.y = by; u.body.rotation.z = 0;
       A0.sh.rotation.x = k > 3.0 ? sh : sh; A1.sh.rotation.x = k > 3.0 ? -1.6 + Math.abs(Math.cos(k * 9)) * 0.5 : sh; A0.el.rotation.x = el; A1.el.rotation.x = el; A0.sh.rotation.z = -sz; A1.sh.rotation.z = sz;
       u.legs[0].rotation.x = k > 1.1 && k < 2.3 ? -0.35 : 0.05; u.legs[1].rotation.x = k > 1.1 && k < 2.3 ? 0.25 : -0.05;
-      u.jaw.rotation.x = jaw; u.head.rotation.x = k > 3.0 ? -0.4 : k < 1.1 ? -0.2 * (k / 1.1) : 0.2;
+      u.jaw.rotation.x = jaw; u.head.rotation.x = k > 3.0 ? -0.4 : k < 1.1 ? -0.2 * (k / 1.1) : 0.2; megaFace(u, p);
       { const q = 1 + Math.sin(p * 6) * 0.1; u.core.scale.set(q, 1.3 * q, 0.7 * q); } u.vein.emissiveIntensity = 1.6 + Math.sin(p * 9) * 0.8;
     } else if (t === 'mega') {
       // a heavy, swaying lumber; the arms swing low and smash down; the core and veins pulse
@@ -345,7 +426,7 @@
       { const k = 1 + Math.sin(p * 6) * 0.1; u.core.scale.set(k, 1.3 * k, 0.7 * k); } u.vein.emissiveIntensity = 1.1 + Math.sin(p * 3) * 0.6;
       u.tents.forEach((q) => { q.g.rotation.x = Math.sin(p * 2.4 + q.t + q.j * 0.7) * 0.3; q.g.rotation.z = Math.cos(p * 1.9 + q.t * 1.3 + q.j) * 0.25; });
       if (Math.random() < 0.015) u.head.rotation.z = (Math.random() - 0.5) * 0.7; else u.head.rotation.z = EP.damp(u.head.rotation.z, 0, 4, dt);
-      u.head.rotation.x = Math.sin(p * 0.9) * 0.1;
+      u.head.rotation.x = Math.sin(p * 0.9) * 0.1; megaFace(u, p);
     } else if (t === 'behemoth') {
       // knuckle-walk: arms and legs alternate, the whole body rolls forward
       const s = Math.sin(p * 2.6);
@@ -361,6 +442,76 @@
       u.limbs[6].rotation.x = s * 0.35 * speedFrac; u.limbs[7].rotation.x = -s * 0.35 * speedFrac;
       u.head.rotation.y = Math.sin(p * 0.5) * 0.4;
     }
+  }
+
+  /* ---- death: a full ragdoll. The body topples from the feet like a felled pole, faster and faster, hits the ground,
+     bounces once or twice and settles; the arms fly up as it goes over and flop out when it lands, the legs buckle and
+     splay, the head whips and lolls. Four ways of landing (on the back, face down, twisted to either side), fixed by
+     the monster so the body that stays on the ground lies exactly as it fell. */
+  const RAG_HUNCH = { hulk: 1, mega: 1, behemoth: 1, brute: 1, bloater: 0 };
+  function ragParts(u) {
+    const parts = [], add = (o, role, side) => { if (o) parts.push({ o, role, side, vx: 0, vz: 0, x0: o.rotation.x, z0: o.rotation.z }); };
+    if (u.type === 'mega') { u.arms.forEach((a, i) => { add(a.sh, 'arm', i ? 1 : -1); add(a.el, 'fore', i ? 1 : -1); }); u.legs.forEach((l, i) => add(l, 'leg', i ? 1 : -1)); }
+    else if (u.human) { const h = u.human.userData; add(h.armL, 'arm', -1); add(h.armR, 'arm', 1); add(h.legL, 'leg', -1); add(h.legR, 'leg', 1); }
+    else if (u.type === 'crawler') u.limbs.forEach((l, i) => add(l, 'claw', i < 3 ? -1 : 1));
+    else if (u.type === 'bloater') u.limbs.forEach((l, i) => add(l, i < 2 ? 'leg' : 'arm', i % 2 ? 1 : -1));
+    else if (u.type === 'shepherd') u.limbs.forEach((l, i) => add(l, i < 6 ? 'arm' : 'leg', i < 6 ? (i < 3 ? -1 : 1) : (i === 6 ? -1 : 1)));
+    else u.limbs.forEach((l, i) => add(l, i < 2 ? 'arm' : 'leg', i % 2 ? 1 : -1));
+    return parts;
+  }
+  function ragdoll(u, dt) {
+    if (!u.body) return;
+    const h = Math.min(dt, 0.05);
+    if (!u.rd) {
+      const pose = (u.pose != null ? u.pose : 0) & 3, r = EP.RNG(EP.hash('rag', u.type, pose));
+      const dir = RAG_HUNCH[u.type] || u.type === 'crawler' ? 1 : pose % 2 ? 1 : -1; // hunched things go down on their faces
+      const scale = u.type === 'mega' ? 2.2 : u.type === 'shepherd' ? 2 : u.type === 'behemoth' || u.type === 'hulk' ? 1.5 : u.type === 'crawler' ? 0.6 : 1;
+      u.rd = { pose, dir, a: u.body.rotation.x, w: dir * 0.7, end: u.type === 'crawler' ? 0.25 : u.type === 'mega' ? 1.25 : 1.45, k: 9.5 / scale, twist: (pose >= 2 ? (pose === 2 ? 1 : -1) : r.range(-0.3, 0.3)) * 0.42, landed: 0, settled: false, t: 0,
+        roll: u.type === 'crawler' ? (pose % 2 ? 1 : -1) * Math.PI * 0.92 : 0, parts: ragParts(u),
+        headY: r.range(0.5, 1.0) * (r.next() < 0.5 ? -1 : 1), headX: r.range(-0.2, 0.4), y0: u.body.position.y, ry0: u.body.rotation.y, rz0: u.body.rotation.z };
+      const R = u.rd;
+      // where each limb ends up, limp on the ground
+      R.parts.forEach((q, i) => {
+        const rr = EP.RNG(EP.hash('ragl', u.type, pose, i)), back = dir < 0;
+        if (q.role === 'arm') { q.tx = back ? rr.range(-0.5, 0.35) - (i % 2 ? 0.2 : 0) : (pose === 1 ? -2.7 + rr.range(-0.3, 0.3) : rr.range(-0.4, 0.2)); q.tz = q.side * (back ? rr.range(0.9, 1.5) : rr.range(0.3, 0.9)); if (pose >= 2 && q.side === (pose === 2 ? 1 : -1)) { q.tx = -1.2; q.tz = -q.side * 0.5; } }
+        else if (q.role === 'fore') { q.tx = rr.range(-0.9, -0.2); q.tz = 0; }
+        else if (q.role === 'leg') { q.tx = rr.range(-0.35, 0.25) + (i % 2 && pose === 1 ? -0.7 : 0); q.tz = q.side * rr.range(0.08, 0.35); }
+        else { q.tx = rr.range(-1.2, -0.4); q.tz = q.side * 0.3; } // a crawler's legs curl up
+        // while it goes over: arms thrown up and out, legs kicking
+        q.fx = q.role === 'arm' ? (back ? -2.3 : -0.2) + rr.range(-0.3, 0.3) : q.role === 'leg' ? rr.range(-0.6, 0.4) : q.tx;
+        q.fz = q.role === 'arm' ? q.side * rr.range(0.5, 1.1) : q.tz;
+      });
+    }
+    const R = u.rd; R.t += h;
+    const B = u.body;
+    // the topple
+    if (!R.settled) {
+      R.w += R.dir * R.k * (Math.sin(Math.min(1.5, Math.abs(R.a))) + 0.22) * h; R.a += R.w * h;
+      if (R.dir * R.a >= R.end) {
+        R.a = R.dir * R.end;
+        if (!R.landed) { R.landed = 1; R.parts.forEach((q, i) => { const kick = ((i * 7919) % 13 - 6) / 6; q.vx += kick * 5 * R.dir; q.vz += q.side * 4; }); R.hw = -R.dir * 5; }
+        R.w = -R.w * 0.28; if (Math.abs(R.w) < 0.6 || R.landed > 2) { R.settled = true; R.w = 0; } else R.landed++;
+      }
+    } else R.a = EP.damp(R.a, R.dir * R.end, 10, h);
+    const f = EP.clamp(Math.abs(R.a) / R.end, 0, 1);
+    B.rotation.x = R.a; B.rotation.z = R.rz0 * (1 - f) + R.twist * f + (R.roll ? R.roll * EP.smooth(EP.clamp(R.t / 0.6, 0, 1)) : 0); B.rotation.y = R.ry0 * (1 - f);
+    B.position.y = R.y0 * (1 - f) - f * (u.type === 'crawler' ? -0.25 : 0.14);
+    // the limbs: springs that chase the flailing pose while it falls and the limp pose once it is down
+    const stiff = R.landed ? 34 : 22, damp = R.landed ? 6.5 : 4;
+    R.parts.forEach((q) => {
+      const tx = R.landed ? q.tx : q.fx, tz = R.landed ? q.tz : q.fz;
+      q.vx += ((tx - q.o.rotation.x) * stiff - q.vx * damp) * h; q.vz += ((tz - q.o.rotation.z) * stiff - q.vz * damp) * h;
+      q.o.rotation.x += q.vx * h; q.o.rotation.z += q.vz * h;
+    });
+    // the head whips back on impact and lolls to one side
+    if (u.head) {
+      R.hv = (R.hv || 0) + (R.hw || 0); R.hw = 0;
+      const hx = R.landed ? R.headX : -R.dir * 0.35;
+      R.hv += ((hx - u.head.rotation.x) * 30 - R.hv * 5) * h; u.head.rotation.x += R.hv * h;
+      u.head.rotation.y = EP.damp(u.head.rotation.y, R.landed ? R.headY : 0, 4, h); u.head.rotation.z = EP.damp(u.head.rotation.z, R.landed ? R.headY * 0.4 : 0, 4, h);
+    }
+    if (u.jaw && u.jaw.rotation) u.jaw.rotation.x = EP.damp(u.jaw.rotation.x, 0.5, 4, h);
+    if (u.tents) u.tents.forEach((q) => { q.g.rotation.x = EP.damp(q.g.rotation.x, 0.25 + q.j * 0.05, 3, h); });
   }
 
   // =================== HOST SIMULATION ===================
@@ -614,6 +765,7 @@
       m.life += dt;
       if (m.st === 2) { m.dead = (m.dead || 0) + dt; continue; }
       m.cd = Math.max(0, m.cd - dt);
+      if (m.t === 'spider') { if (EP.rb) EP.rb.spiderTick(m, world, dt, alive, W, out, filter); continue; }
       // mimic: walks to gate and knocks until someone gets close or the gate opens
       if (m.t === 'mimic' && m.st !== 3) {
         const near = alive.some((p) => EP.dist2(p.x, p.z, m.x, m.z) < 3.2 && W.roomOf(p.x, p.z) === 'out');
@@ -660,7 +812,7 @@
       // forest path mutants wander near their nest until someone comes close
       if (m.home) {
         let tgt = null, td = m.aggro ? 34 : 17;
-        for (const q of alive) { const d = EP.dist2(q.x, q.z, m.x, m.z); if (d < td && W.roomOf(q.x, q.z) === 'out') { td = d; tgt = q; } }
+        for (const q of alive) { const d = EP.dist2(q.x, q.z, m.x, m.z); if (d < td && W.roomOf(q.x, q.z) === 'out' && (!m.rbz || W.rayWalls(m.x, m.z, (q.x - m.x) / (d || 1), (q.z - m.z) / (d || 1), d) >= d - 0.6)) { td = d; tgt = q; } }
         if (EP.dist2(m.x, m.z, m.home[0], m.home[1]) > 60) tgt = null;
         if (!tgt) {
           m.aggro = false;
@@ -752,13 +904,13 @@
     // remove corpses after a while
     // a mega mutant that slips away into the trees takes its captive with it
     world.monsters.forEach((m) => { if (m.gone && m.carry) { out.stolen.push(m.carry); m.carry = null; } });
-    world.monsters = world.monsters.filter((m) => !(m.st === 2 && m.dead > 4) && !m.gone);
+    world.monsters = world.monsters.filter((m) => !(m.st === 2 && m.dead > (m.t === 'spider' ? 25 : 4)) && !m.gone);
   }
   function explode(m, world, W, players, out) {
     m.st = 2; m.hp = 0; m.dead = 3.6;
     out.fx.push(['boom', m.x, m.z]);
     players.forEach((p) => { if (!p.alive) return; const d = EP.dist2(p.x, p.z, m.x, m.z); if (d < 4) out.hits.push([p.peer, Math.round(TYPES.bloater.dmg * (1 - d / 4.5)), 'bloater']); });
-    W.segments.forEach((s) => { const d = EP.dist2(s.x, s.z, m.x, m.z); if (d < 3.4 && s.hp > 0) out.segDmg.push([s.i, TYPES.bloater.fence * (1 - d / 4)]); });
+    W.segments.forEach((s) => { const d = EP.dist2(s.x, s.z, m.x, m.z); if (d < 3.4 && s.hp > 0 && !s.qzone) out.segDmg.push([s.i, TYPES.bloater.fence * (1 - d / 4)]); }); // never the quarantine block's walls
     world.monsters.forEach((o) => { if (o !== m && o.st !== 2 && EP.dist2(o.x, o.z, m.x, m.z) < 3) { o.hp -= 40; if (o.hp <= 0) { o.st = 2; o.dead = 0; } } });
   }
 
@@ -772,7 +924,7 @@
       seen.add(m.id);
       let v = views.get(m.id);
       if (!v) {
-        const g = build(m.t, m.id * 7);
+        const g = build(m.t, m.id * 7); g.userData.pose = m.id & 3;
         g.position.set(m.x, 0, m.z); scene.add(g);
         v = { g, type: m.t, x: m.x, z: m.z, ry: m.ry, growl: 1 + Math.random() * 5, st: m.st };
         // the one marked for the lab: a long red cut down its chest
@@ -780,6 +932,7 @@
         views.set(m.id, v);
       }
       v.tx = m.x; v.tz = m.z; v.tr = m.ry; v.st = m.st; v.hp = m.hp; v.moving = m.moving; v.lunge = m.st === 1 && !!m.moving;
+      if (m.t === 'spider') { v.g.userData.hpF = m.hp / TYPES.spider.hp; v.g.userData.rear = EP.damp(v.g.userData.rear || 0, m.rear ? 1 : 0, 5, dt); }
     }
     for (const [id, v] of views) {
       if (!seen.has(id)) { scene.remove(v.g); views.delete(id); continue; }
@@ -808,8 +961,10 @@
         v.step = (v.step || 0) - dt;
         if (v.moving && v.step <= 0) { v.step = 1.05; EP.audio.thud(v.x, v.z, 1.1); const d = EP.dist2(v.x, v.z, camPos.x, camPos.z); if (d < 24 && EP.player) EP.player.shake = Math.max(EP.player.shake || 0, 0.22 * (1 - d / 24)); }
       }
+      if (v.st === 1 && v.lst !== 1 && v.st !== 2 && (v.shoutT || 0) <= 0) { v.shoutT = 2.5; EP.audio.attackShout && EP.audio.attackShout(v.type, v.x, v.z); v.growl = Math.max(v.growl, 2); } // a shout as it lunges (Julian)
+      v.shoutT = (v.shoutT || 0) - dt; v.lst = v.st;
       v.growl -= dt;
-      if (v.growl <= 0 && v.st !== 2) { v.growl = 3 + Math.random() * 6; EP.audio.growl(v.x, v.z, T.pitch * (0.85 + Math.random() * 0.3), v.type === 'shepherd' ? 1.2 : v.type === 'mega' ? 1.6 : 0.6, v.type === 'crawler' ? 0.5 : v.type === 'mega' ? 2.2 : 1.2); }
+      if (v.growl <= 0 && v.st !== 2) { v.growl = (v.type === 'mega' || v.type === 'spider' ? 5 : 3) + Math.random() * 6; EP.audio.voice(v.type, v.x, v.z, T.pitch); }
     }
   }
   function clearViews(scene) { for (const [, v] of views) scene.remove(v.g); views.clear(); }
@@ -819,7 +974,9 @@
     for (const [id, v] of views) {
       if (v.st === 2) continue;
       const T = TYPES[v.type];
-      const cx = v.x, cz = v.z;
+      // the spider can be up on a hall wall: aim at where its body is drawn
+      const wo = v.type === 'spider' && v.g.userData.wk ? v.g.userData : null;
+      const cx = v.x + (wo ? wo.vx : 0), cz = v.z + (wo ? wo.vz : 0);
       // closest approach of ray to vertical axis through (cx, cz)
       const wx = cx - ox, wz = cz - oz;
       const hl = dx * dx + dz * dz; if (hl < 1e-6) continue;
@@ -827,7 +984,7 @@
       const px = ox + dx * t, pz = oz + dz * t, py = oy + dy * t;
       const rr = T.r * (v.type === 'crawler' ? 1.3 : 1.15);
       if ((px - cx) ** 2 + (pz - cz) ** 2 > rr * rr) continue;
-      if (py < 0 || py > T.h) continue;
+      if (py < 0 || py > T.h + (wo ? 1.2 : 0)) continue;
       const dist = t * Math.sqrt(hl + dy * dy);
       if (!best || dist < best.dist) best = { id, dist, head: py > T.h * 0.82, type: v.type };
     }
@@ -839,83 +996,232 @@
 
 
   // =================== DOGS (host) ===================
+  /* Dogs: each one heels on its owner, a little behind and to one side, and goes wherever the owner goes, inside the
+     wire or out in the forest. It walks the owner's own footsteps (so it takes the same doors, gates and corners), trots
+     or sprints to keep up, and if it ever gets stuck or left far behind it catches up at the owner's heel. It bites
+     anything that comes for the owner or for it, as hard as a guard's rifle round (12). H tells your dogs to stay
+     where they are or to heel again. Dogs never go out on a jeep mission: they wait by the kennel. */
+  const DOG_DMG = 12, DOG_DOOR = (c) => c.kind !== 'door';
+  // can a dog run straight there? walls and fences block it, doors and gates do not (it slips through)
+  function rayMove(W, ox, oz, tx, tz) {
+    const dx0 = tx - ox, dz0 = tz - oz, maxD = Math.hypot(dx0, dz0); if (maxD < 0.3) return true;
+    const dx = dx0 / maxD, dz = dz0 / maxD, r = 0.22;
+    for (const c of W.colliders) {
+      if (!c.on || c.kind === 'door' || c.lvl === 1 || c.lvl === 3) continue;
+      const minX = c.minX - r, maxX = c.maxX + r, minZ = c.minZ - r, maxZ = c.maxZ + r;
+      let tmin = 0, tmax = maxD;
+      if (Math.abs(dx) < 1e-9) { if (ox < minX || ox > maxX) continue; } else { let t1 = (minX - ox) / dx, t2 = (maxX - ox) / dx; if (t1 > t2) [t1, t2] = [t2, t1]; tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); if (tmin > tmax) continue; }
+      if (Math.abs(dz) < 1e-9) { if (oz < minZ || oz > maxZ) continue; } else { let t1 = (minZ - oz) / dz, t2 = (maxZ - oz) / dz; if (t1 > t2) [t1, t2] = [t2, t1]; tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); if (tmin > tmax) continue; }
+      if (tmin < maxD - 0.3 && tmax > 0.05) return false;
+    }
+    return true;
+  }
+  function dogTeleport(d, owner, W) {
+    const h = d.oh || 0, side = d.side || 1;
+    let x = owner.x - Math.sin(h) * 1.4 + Math.cos(h) * side * 0.7, z = owner.z - Math.cos(h) * 1.4 - Math.sin(h) * side * 0.7;
+    if (!rayMove(W, owner.x, owner.z, x, z)) { x = owner.x + Math.cos(h) * side * 0.6; z = owner.z - Math.sin(h) * side * 0.6; if (!rayMove(W, owner.x, owner.z, x, z)) { x = owner.x; z = owner.z; } }
+    [x, z] = W.collide(x, z, 0.28, DOG_DOOR);
+    Object.assign(d, { x, z, oc: [[owner.x, owner.z]], stuckT: 0, pgx: x, pgz: z });
+  }
   function hostPets(world, dt, W, out, players) {
+    const order = {};
     for (const d of world.pets) {
       if (d.hp <= 0) continue;
       d.cd = Math.max(0, (d.cd || 0) - dt);
       const owner = players.find((p) => p.peer === d.owner && p.alive) || players.find((p) => p.alive);
+      // which of the owner's dogs this is: the first walks on the right, the second on the left
+      const k = order[d.owner] = (order[d.owner] || 0) + 1; d.side = k % 2 ? 1 : -1;
+      const away = !!(owner && (owner.vh || (EP.veh && EP.veh.onMission && EP.veh.onMission(world))));
+      if (owner) {
+        // the owner's heading, from how they move; their footsteps, one every 0.7 m
+        if (d.ox != null) { const mx = owner.x - d.ox, mz = owner.z - d.oz; if (mx * mx + mz * mz > 0.0004) d.oh = Math.atan2(mx, mz); d.osp = EP.damp(d.osp || 0, Math.hypot(mx, mz) / Math.max(dt, 1e-3), 6, dt); }
+        d.ox = owner.x; d.oz = owner.z;
+        if (!d.oc) d.oc = [];
+        const l = d.oc[d.oc.length - 1]; if (!l || EP.dist2(l[0], l[1], owner.x, owner.z) > 0.7) { d.oc.push([owner.x, owner.z]); if (d.oc.length > 80) d.oc.shift(); }
+      }
       // closest threat near the dog or its owner
       let best = null, bd = 12;
-      const away = !!(owner && (owner.vh || (EP.veh && EP.veh.onMission && EP.veh.onMission(world))));
       for (const m of world.monsters) {
-        if (m.st === 2 || (m.t === 'mimic' && m.st !== 3) || m.flee) continue;
-        const dd = Math.min(EP.dist2(d.x, d.z, m.x, m.z), owner && !away ? EP.dist2(owner.x, owner.z, m.x, m.z) + 2 : 99);
+        if (m.st === 2 || (m.t === 'mimic' && m.st !== 3) || m.flee || m.gone) continue;
+        const dd = Math.min(EP.dist2(d.x, d.z, m.x, m.z), owner && !away && !d.stay ? EP.dist2(owner.x, owner.z, m.x, m.z) + 2 : 99);
         if (dd < bd) { bd = dd; best = m; }
       }
-      let tx, tz, sp;
-      if (best) { tx = best.x; tz = best.z; sp = 5.6; d.mode = 1; }
+      let tx, tz, sp, direct = false;
+      if (best) { tx = best.x; tz = best.z; sp = 6.8; d.mode = 1; }
+      else if (owner && d.stay) { tx = d.stay[0]; tz = d.stay[1]; sp = 3.2; d.mode = 0; }
       else if (owner) {
-        const a = (d.id * 2.1) % 6.28; tx = owner.x + Math.cos(a) * 1.6; tz = owner.z + Math.sin(a) * 1.6; sp = EP.dist2(d.x, d.z, tx, tz) > 6 ? 6.0 : 3.2; d.mode = 0;
+        d.mode = 0;
+        const h = d.oh || 0, dOwn = EP.dist2(d.x, d.z, owner.x, owner.z);
+        // at heel: 1.2 m behind, 0.75 m to the side
+        tx = owner.x - Math.sin(h) * 1.2 + Math.cos(h) * d.side * 0.75; tz = owner.z - Math.cos(h) * 1.2 - Math.sin(h) * d.side * 0.75;
+        sp = dOwn > 7 ? 7.2 : dOwn > 3 ? Math.max(4.6, (d.osp || 0) * 1.15) : Math.max(2.4, (d.osp || 0) * 1.05);
         // dogs don't climb: with the owner upstairs they wait at the foot of the stairs
-        if (owner.y > 1.5) { const Q = EP.worldExtra.QB; if (owner.x > Q.minX && owner.x < Q.maxX && owner.z > Q.minZ && owner.z < Q.maxZ) { tx = -16.1 + (d.id % 2 ? 0.7 : -0.7); tz = 35.3; } else if (W.GBARR && owner.x > W.GBARR.minX - 0.5 && owner.x < W.GBARR.maxX + 2 && owner.z > W.GBARR.minZ - 1 && owner.z < W.GBARR.maxZ + 1) { tx = 25.0 + (d.id % 2 ? 0.8 : -0.8); tz = 21.6; } }
+        if (owner.y > 1.5) { const Q = EP.worldExtra.QB; if (owner.x > Q.minX && owner.x < Q.maxX && owner.z > Q.minZ && owner.z < Q.maxZ) { tx = -16.1 + (d.side > 0 ? 0.7 : -0.7); tz = 35.3; } else if (W.GBARR && owner.x > W.GBARR.minX - 0.5 && owner.x < W.GBARR.maxX + 2 && owner.z > W.GBARR.minZ - 1 && owner.z < W.GBARR.maxZ + 1) { tx = 25.0 + (d.side > 0 ? 0.8 : -0.8); tz = 21.6; } }
+        // left far behind (the owner ran off, took a ladder, a gate shut): catch up at the owner's heel
+        else if (!away && (dOwn > 30 || (d.stuckT || 0) > 2.2 || (d.pdT || 0) > 3)) { dogTeleport(d, owner, W); d.moving = 0; d.pd = null; d.pdT = 0; continue; }
+        // not getting any closer to the owner for three seconds (sliding along a wall, behind a shut gate): catch up
+        if (dOwn > 5) { if (d.pd == null || dOwn < d.pd - 0.5) { d.pd = dOwn; d.pdT = 0; } else d.pdT = (d.pdT || 0) + dt; } else { d.pd = null; d.pdT = 0; }
       }
       else { d.moving = 0; continue; }
       /* dogs never go out on a jeep mission: with the owner in a jeep or out on one, they wait by the kennel */
-      if (away && !best) { const kx = EP.worldExtra.KENNEL; tx = kx[0] - 2.2 + (d.id % 2 ? 0.8 : -0.8); tz = kx[1] - 0.6; sp = 3.4; d.mode = 0; }
-      // through doorways when the target is in another room
-      const rd = W.roomOf(d.x, d.z), rt = W.roomOf(tx, tz);
+      if (away && !best) { const kx = EP.worldExtra.KENNEL; tx = kx[0] - 2.2 + (d.side > 0 ? 0.8 : -0.8); tz = kx[1] - 0.6; sp = 3.4; d.mode = 0; d.oc = null; }
+      // the way there: straight if nothing is in between, otherwise along the owner's footsteps, otherwise door to door
       let wx = tx, wz = tz;
-      if (rd !== rt) { const hop = W.nextHop(rd, rt, d.x, d.z); if (hop) { wx = hop.x; wz = hop.z; } }
+      // the route is worked out a few times a second: straight there, or the latest of the owner's footsteps in reach
+      d.rp = (d.rp || 0) - dt;
+      if (d.rp <= 0 || !d.wp) {
+        d.rp = 0.25;
+        if (rayMove(W, d.x, d.z, tx, tz)) d.wp = null;
+        else {
+          d.wp = 'hop';
+          if (!best && !away && !d.stay && d.oc && d.oc.length) { for (let i = d.oc.length - 1, n = 0; i >= 0 && n < 30; i -= 2, n++) { const c = d.oc[i]; if (rayMove(W, d.x, d.z, c[0], c[1])) { d.wp = [c[0], c[1]]; break; } } }
+        }
+      }
+      if (Array.isArray(d.wp)) { wx = d.wp[0]; wz = d.wp[1]; direct = true; if (EP.dist2(d.x, d.z, wx, wz) < 0.4) d.rp = 0; }
+      else if (d.wp === 'hop') { const rd = W.roomOf(d.x, d.z), rt = W.roomOf(tx, tz); if (rd !== rt) { const hop = W.nextHop(rd, rt, d.x, d.z); if (hop) { wx = hop.x; wz = hop.z; } } }
+      void direct;
       const dx = tx - d.x, dz = tz - d.z, dist = Math.hypot(dx, dz);
-      if (best && dist < TYPES[best.t].r + 0.7) {
-        d.moving = 0; d.ry = Math.atan2(dx, dz);
-        // armoured dogs bite softer than a guard's rifle round, but take a lot of punishment
-        if (d.cd <= 0) { d.cd = 1.2; best.hp -= 4.6; if (best.t === 'mega' && (world.day || 0) < 10) best.hp = Math.max(1, best.hp); out.fx.push(['bark', d.x, d.z]); if (best.hp <= 0 && best.st !== 2) { best.st = 2; best.dead = 0; out.kills.push(best); } else { best.kb = [dx / (dist || 1) * 0.6, dz / (dist || 1) * 0.6]; best.kbT = 0.12; } }
-      } else if (dist > 0.4) {
+      if (best && dist < TYPES[best.t].r + 0.75) {
+        d.moving = 0; d.ry = Math.atan2(dx, dz); d.stuckT = 0;
+        // a bite is worth a guard's rifle round, on the guard's rhythm; each one is a lunge the clients play
+        if (d.cd <= 0) {
+          d.cd = 1.25 + Math.random() * 0.25; d.bt = ((d.bt || 0) + 1) % 8;
+          best.hp -= DOG_DMG; if (best.t === 'mega' && (world.day || 0) < 10) best.hp = Math.max(1, best.hp);
+          out.fx.push(['bark', d.x, d.z]);
+          if (best.hp <= 0 && best.st !== 2) { best.st = 2; best.dead = 0; out.kills.push(best); } else if (best.t !== 'mega' && best.t !== 'behemoth') { best.kb = [dx / (dist || 1) * 0.6, dz / (dist || 1) * 0.6]; best.kbT = 0.12; }
+        }
+      } else if (dist > 0.35) {
         const ex = wx - d.x, ez = wz - d.z, ed = Math.hypot(ex, ez) || 1;
         let nx = d.x + ex / ed * Math.min(ed, sp * dt), nz = d.z + ez / ed * Math.min(ed, sp * dt);
-        [nx, nz] = W.collide(nx, nz, 0.28, (c) => c.kind !== 'door');
-        d.x = nx; d.z = nz; d.ry = EP.angLerp(d.ry || 0, Math.atan2(ex, ez), Math.min(1, dt * 8)); d.moving = 1;
-      } else d.moving = 0;
+        [nx, nz] = W.collide(nx, nz, 0.28, DOG_DOOR);
+        const moved = Math.hypot(nx - d.x, nz - d.z);
+        d.stuckT = moved < sp * dt * 0.25 ? (d.stuckT || 0) + dt : Math.max(0, (d.stuckT || 0) - dt * 2);
+        d.x = nx; d.z = nz; d.ry = EP.angLerp(d.ry || 0, Math.atan2(ex, ez), Math.min(1, dt * 10)); d.moving = sp > 5 ? 2 : 1; d.idle = 0;
+        if (d.stuckT > 2.2 && best) { d.stuckT = 0; best = null; } // can't reach it: give up on that one
+      } else {
+        d.stuckT = 0; d.idle = (d.idle || 0) + dt; d.moving = d.idle > 2.5 ? 3 : 0; // sits down when the owner stands still
+        if (owner && !best) d.ry = EP.angLerp(d.ry || 0, d.stay ? Math.atan2(owner.x - d.x, owner.z - d.z) : (d.oh || 0), Math.min(1, dt * 4));
+      }
     }
     world.pets = world.pets.filter((d) => { if (d.hp <= 0) { out.fx.push(['dogdead', d.x, d.z]); return false; } return true; });
   }
+  // H: your dogs stay where they stand, or come back to heel
+  function petCommand(world, peer, players) {
+    const mine = world.pets.filter((d) => d.owner === peer); if (!mine.length) return '';
+    const stay = !mine.some((d) => d.stay);
+    mine.forEach((d) => { d.stay = stay ? [d.x, d.z] : null; d.oc = null; d.stuckT = 0; });
+    if (!stay) { const o = players.find((p) => p.peer === peer); if (o) mine.forEach((d) => { if (EP.dist2(d.x, d.z, o.x, o.z) > 30) dogTeleport(d, o, EP.world); }); }
+    return stay ? 'dogstay' : 'dogheel';
+  }
+  /* the post's dogs, from Julian's picture: a lean tan shepherd with a black muzzle and ears, a deep chest and a tucked
+     waist, wearing a black tactical vest with a grab handle, a black helmet with goggles over the eyes.
+     Unarmoured dogs (strays) keep the same body in their own coat colour. Same size and rig as before. */
   function dogModel(col, armoured) {
-    const g = new THREE.Group(), fur = new THREE.MeshStandardMaterial({ color: col || 0x5a4630, roughness: 0.95 }), dark = new THREE.MeshStandardMaterial({ color: 0x1a140e });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.62), fur); body.position.y = 0.5; g.add(body);
-    const head = new THREE.Group(); head.position.set(0, 0.68, 0.36); g.add(head);
-    head.add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.24), fur));
-    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.14), fur); snout.position.set(0, -0.03, 0.17); head.add(snout);
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.03), dark); nose.position.set(0, 0, 0.25); head.add(nose);
-    [-1, 1].forEach((s) => { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.12, 4), fur); ear.position.set(s * 0.07, 0.14, -0.02); head.add(ear); const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), dark); eye.position.set(s * 0.06, 0.04, 0.12); head.add(eye); });
-    const legs = [[-0.1, 0.24], [0.1, 0.24], [-0.1, -0.24], [0.1, -0.24]].map(([x, z]) => { const l = new THREE.Group(); l.position.set(x, 0.4, z); const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.4, 0.07), fur); m.position.y = -0.2; l.add(m); g.add(l); return l; });
-    const tail = new THREE.Group(); tail.position.set(0, 0.58, -0.31); const tm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.28), fur); tm.position.z = -0.12; tail.add(tm); tail.rotation.x = -0.6; g.add(tail);
-    if (armoured !== false) {
-      // a padded vest with steel plates, a collar and a plate on the head
-      const vest = new THREE.MeshStandardMaterial({ color: 0x3c4430, roughness: 0.9 }), plate = new THREE.MeshStandardMaterial({ color: 0x5a6058, metalness: 0.7, roughness: 0.4 }), red = new THREE.MeshStandardMaterial({ color: 0xa8221a });
-      const v = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.2, 0.5), vest); v.position.set(0, 0.58, 0.02); g.add(v);
-      [-1, 1].forEach((sd) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.16, 0.36), plate); p.position.set(sd * 0.175, 0.54, 0.02); g.add(p); });
-      const top = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.38), plate); top.position.set(0, 0.69, 0.02); g.add(top);
-      const col2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 10), red); col2.rotation.x = Math.PI / 2 - 0.5; col2.position.set(0, 0.64, 0.27); g.add(col2);
-      const hp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.14), plate); hp.position.set(0, 0.115, 0.0); head.add(hp);
+    const g = new THREE.Group(), rig = new THREE.Group(); g.add(rig);
+    const mal = armoured !== false;
+    const fur = new THREE.MeshStandardMaterial({ color: mal ? 0xb98a52 : (col || 0x5a4630), roughness: 0.9, map: dogFurTex() }), furD = new THREE.MeshStandardMaterial({ color: mal ? 0x1c1712 : new THREE.Color(col || 0x5a4630).multiplyScalar(0.55).getHex(), roughness: 0.9 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x0c0a08, roughness: 0.3 }), mouthM = new THREE.MeshStandardMaterial({ color: 0x9a3a44, roughness: 0.5 }), toothM = new THREE.MeshStandardMaterial({ color: 0xeee6d6, roughness: 0.4 });
+    const Sd = (r, m, x, y, z, p, sx, sy, sz) => { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), m); s.position.set(x, y, z); if (sx) s.scale.set(sx, sy, sz); p.add(s); return s; };
+    const Cd = (r1, r2, h, m, x, y, z, p) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 12), m); c.position.set(x, y, z); p.add(c); return c; };
+    // body: a deep chest, a tucked-up waist, round haunches, a dark saddle along the back
+    Sd(0.16, fur, 0, 0.52, 0.17, rig, 0.85, 1.05, 1.15);
+    Sd(0.12, fur, 0, 0.53, -0.06, rig, 0.85, 0.85, 1.5);
+    Sd(0.13, fur, 0, 0.53, -0.24, rig, 0.92, 0.95, 1.0);
+    Sd(0.1, furD, 0, 0.6, -0.04, rig, 0.8, 0.5, 2.3);
+    const neck = Cd(0.075, 0.1, 0.2, fur, 0, 0.65, 0.3, rig); neck.rotation.x = 0.85;
+    // head: a wedge narrowing to a long black muzzle, upright black ears
+    const head = new THREE.Group(); head.position.set(0, 0.68, 0.36); rig.add(head);
+    Sd(0.085, fur, 0, 0.02, 0, head, 1.0, 0.95, 1.1);
+    const snout = Cd(0.035, 0.06, 0.16, furD, 0, -0.005, 0.12, head); snout.rotation.x = Math.PI / 2;
+    Sd(0.055, furD, 0, 0.0, 0.07, head, 1, 0.85, 0.9);
+    Sd(0.022, dark, 0, 0.01, 0.205, head, 1.1, 0.8, 0.8);                                // nose
+    const jaw = new THREE.Group(); jaw.position.set(0, -0.04, 0.08); head.add(jaw);
+    const jm = Cd(0.025, 0.04, 0.13, furD, 0, -0.008, 0.06, jaw); jm.rotation.x = Math.PI / 2;
+    const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.008, 0.12), mouthM); tongue.position.set(0, 0.008, 0.08); jaw.add(tongue);
+    [-1, 1].forEach((sd) => { const t = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.03, 4), toothM); t.position.set(sd * 0.025, 0.012, 0.115); jaw.add(t); const t2 = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.03, 4), toothM); t2.rotation.x = Math.PI; t2.position.set(sd * 0.025, -0.03, 0.18); head.add(t2); });
+    [-1, 1].forEach((s) => { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.11, 6), furD); ear.position.set(s * 0.05, 0.11, -0.025); ear.rotation.z = -s * 0.25; ear.scale.z = 0.45; head.add(ear);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), dark); eye.position.set(s * 0.045, 0.035, 0.065); head.add(eye); });
+    // legs: one pivot at the shoulder or hip, a muscled upper leg, a thin lower leg, a paw
+    const legs = [[-0.075, 0.2], [0.075, 0.2], [-0.08, -0.25], [0.08, -0.25]].map(([x, z], i) => { const l = new THREE.Group(); l.position.set(x, 0.4, z); rig.add(l);
+      const back = i >= 2; Sd(0.05, fur, 0, -0.08, back ? -0.01 : 0.0, l, 0.85, 2.1, back ? 1.4 : 1.05);
+      const lo = Cd(0.03, 0.022, 0.27, fur, 0, -0.25, back ? -0.03 : 0.01, l); lo.rotation.x = back ? 0.18 : -0.04;
+      Sd(0.03, furD, 0, -0.385, 0.025, l, 0.9, 0.55, 1.35); return l; });
+    const tail = new THREE.Group(); tail.position.set(0, 0.58, -0.33); rig.add(tail);
+    const tm = Cd(0.03, 0.012, 0.32, fur, 0, 0, -0.15, tail); tm.rotation.x = Math.PI / 2; Sd(0.022, furD, 0, 0, -0.3, tail, 1, 1, 2); tail.rotation.x = -0.6;
+    if (mal) {
+      // the black vest: a body wrap with straps, webbing loops, a grab handle; a helmet and goggles on the head
+      const nyl = new THREE.MeshStandardMaterial({ color: 0x1a1b1c, roughness: 0.85 }), web = new THREE.MeshStandardMaterial({ color: 0x2a2b2c, roughness: 0.8 }), buckle = new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.5, metalness: 0.4 });
+      const shell = new THREE.MeshStandardMaterial({ color: 0x202224, roughness: 0.4, metalness: 0.1 }), lens = new THREE.MeshStandardMaterial({ color: 0x3a4a9a, roughness: 0.05, metalness: 0.9, emissive: 0x2a1a4a, emissiveIntensity: 0.4 });
+      Sd(0.15, nyl, 0, 0.55, 0.03, rig, 0.98, 0.95, 1.9);
+      for (let k = 0; k < 4; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.025, 0.035), web); st.position.set(0, 0.62, -0.14 + k * 0.1); rig.add(st); }
+      [-1, 1].forEach((sd) => { for (let k = 0; k < 3; k++) { const lp = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.1, 0.07), web); lp.position.set(sd * 0.145, 0.53, -0.12 + k * 0.11); rig.add(lp); } const bk = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.04), buckle); bk.position.set(sd * 0.15, 0.44, 0.12); rig.add(bk); });
+      const band = Cd(0.1, 0.1, 0.03, web, 0, 0.47, 0.18, rig); band.rotation.x = 0.2;                      // chest strap
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 12, Math.PI), web); handle.position.set(0, 0.7, -0.02); rig.add(handle);
+      const collar = Cd(0.09, 0.09, 0.04, web, 0, 0.66, 0.29, rig); collar.rotation.x = Math.PI / 2 - 0.6;
+      // helmet: a shell over the skull with holes for the ears, a little mount on top
+      const hs = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), shell); hs.position.set(0, 0.04, -0.005); hs.scale.set(1.05, 0.9, 1.15); head.add(hs);
+      const mount = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 0.05), shell); mount.position.set(0, 0.125, 0.0); head.add(mount);
+      // goggles: two big tinted lenses in one frame, a strap round the head
+      [-1, 1].forEach((s) => { const lf = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 14), shell); lf.rotation.set(Math.PI / 2, 0, -s * 0.35); lf.position.set(s * 0.043, 0.04, 0.075); head.add(lf);
+        const ln = new THREE.Mesh(new THREE.SphereGeometry(0.027, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.4), lens); ln.rotation.set(Math.PI / 2, 0, -s * 0.35); ln.position.set(s * 0.046, 0.04, 0.083); head.add(ln); });
+      const gs = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.008, 4, 20), nyl); gs.position.set(0, 0.04, 0.0); gs.rotation.x = Math.PI / 2; gs.scale.set(1, 1.15, 1); head.add(gs);
     }
-    g.userData = { head, legs, tail, phase: Math.random() * 6, flip: 0 };
+    g.userData = { rig, head, jaw, legs, tail, phase: Math.random() * 6, flip: 0, lunge: 0, sit: 0, gait: 0 };
     return g;
+  }
+  let _dfur = null;
+  function dogFurTex() {
+    if (_dfur) return _dfur;
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = EP.RNG(77);
+    g.fillStyle = '#d8c0a0'; g.fillRect(0, 0, 128, 128);
+    for (let k = 0; k < 900; k++) { const x = r.range(0, 128), y = r.range(0, 128); g.strokeStyle = 'rgba(' + (r.range(0, 1) < 0.5 ? '90,60,30' : '255,240,220') + ',' + r.range(0.1, 0.3) + ')'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + r.range(-1, 1), y + r.range(3, 6)); g.stroke(); }
+    _dfur = new THREE.CanvasTexture(c); _dfur.wrapS = _dfur.wrapT = THREE.RepeatWrapping; _dfur.repeat.set(3, 3); _dfur.encoding = THREE.sRGBEncoding; return _dfur;
   }
   // death: the dog flips onto its back in one motion, legs in the air, and lies still
   function dogDeath(g, dt) {
-    const u = g.userData; u.flip = Math.min(1, u.flip + dt * 3.2);
+    const u = g.userData; u.flip = Math.min(1, u.flip + dt * 3.2); if (u.rig) { u.rig.rotation.set(0, 0, 0); u.rig.position.set(0, 0, 0); } if (u.jaw) u.jaw.rotation.x = 0.35;
     const k = EP.smooth(u.flip);
     g.rotation.z = k * Math.PI; g.position.y = Math.sin(k * Math.PI) * 0.35 + k * 0.78;
     u.legs.forEach((l, i) => { l.rotation.x = k * (i % 2 ? 0.5 : -0.5); l.rotation.z = k * (i < 2 ? 0.3 : -0.3); });
     u.head.rotation.x = k * 0.5; u.tail.rotation.y = 0;
   }
-  function animateDog(g, dt, moving, attack) {
-    const u = g.userData; u.phase += dt * (moving ? 14 : 4);
-    u.legs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(u.phase + (i % 2 ? 0 : Math.PI) + (i > 1 ? Math.PI : 0)) * 0.6 : 0; });
-    u.tail.rotation.y = Math.sin(u.phase * 1.5) * 0.6;
-    u.head.rotation.x = attack ? Math.sin(u.phase * 2) * 0.3 : Math.sin(u.phase * 0.3) * 0.08;
+  /* trot (1) or gallop (2), sit when still, a snarl with the head low when fighting, and on every bite a lunge:
+     crouch back on the haunches, spring forward with the jaws wide, snap them shut and shake, then drop back */
+  function animateDog(g, dt, moving, attack, sit) {
+    const u = g.userData; if (!u.rig) return;
+    const gal = moving === 2;
+    u.gait = EP.damp(u.gait || 0, moving ? 1 : 0, 8, dt);
+    u.phase += dt * (gal ? 17 : moving ? 12 : 4);
+    u.sit = EP.damp(u.sit || 0, sit && !attack ? 1 : 0, 6, dt);
+    const ph = u.phase, gk = u.gait;
+    // legs: a trot moves the diagonals together; a gallop the front pair, then the back pair
+    u.legs.forEach((l, i) => {
+      const front = i < 2, left = i % 2 === 0;
+      const off = gal ? (front ? 0 : Math.PI * 0.9) + (left ? 0 : 0.35) : (left === front ? 0 : Math.PI);
+      let rx = Math.sin(ph + off) * (gal ? 0.85 : 0.6) * gk;
+      if (!front) rx += u.sit * 1.25; // haunches fold when it sits
+      l.rotation.x = rx; l.position.y = !front ? 0.4 - u.sit * 0.12 : 0.4;
+    });
+    let rz = 0, ry = gal ? Math.sin(ph * 2) * 0.03 * gk : Math.abs(Math.sin(ph)) * 0.015 * gk, rx = gal ? Math.sin(ph) * 0.08 * gk : 0;
+    rx -= u.sit * 0.42; // sits up: the front rises, the back drops
+    let headX = attack ? 0.25 + Math.sin(ph * 3) * 0.06 : Math.sin(ph * 0.3) * 0.08 - u.sit * 0.25, jawX = attack ? 0.25 + Math.abs(Math.sin(ph * 5)) * 0.15 : (moving && gal ? 0.18 : 0.04);
+    let tailX = attack ? -1.1 : -0.6 + u.sit * 0.5, tailY = attack ? Math.sin(ph * 6) * 0.08 : Math.sin(ph * 1.5) * (moving ? 0.4 : 0.6);
+    if (u.lunge > 0) {
+      u.lunge = Math.max(0, u.lunge - dt / 0.55); const t = 1 - u.lunge; // 0 → 1 over 0.55 s
+      const crouch = t < 0.25 ? EP.smooth(t / 0.25) : 1 - EP.smooth(EP.clamp((t - 0.25) / 0.15, 0, 1));
+      const spring = t < 0.25 ? 0 : t < 0.55 ? EP.smooth((t - 0.25) / 0.3) : 1 - EP.smooth(EP.clamp((t - 0.55) / 0.45, 0, 1));
+      const snap = t > 0.45 && t < 0.75 ? Math.sin((t - 0.45) / 0.3 * Math.PI) : 0;
+      u.rig.position.z = -crouch * 0.12 + spring * 0.42; ry = crouch * -0.06 + spring * 0.14;
+      rx = crouch * 0.22 - spring * 0.32;
+      u.legs.forEach((l, i) => { if (i < 2) l.rotation.x = -spring * 1.1 + crouch * 0.4; else l.rotation.x = crouch * 0.7 + spring * 0.5; });
+      headX = 0.1 - spring * 0.35 + snap * 0.2; jawX = t < 0.5 ? 0.15 + spring * 0.55 : 0.7 * (1 - EP.smooth(EP.clamp((t - 0.5) / 0.08, 0, 1))) + snap * 0.1;
+      rz = snap * Math.sin(t * 60) * 0.12; // the shake
+    } else u.rig.position.z = EP.damp(u.rig.position.z, 0, 10, dt);
+    u.rig.rotation.x = rx; u.rig.rotation.z = rz; u.rig.position.y = ry;
+    u.head.rotation.x = headX; u.head.rotation.z = rz * 0.5; u.jaw.rotation.x = jawX;
+    u.tail.rotation.x = tailX; u.tail.rotation.y = tailY;
   }
+
 
   // =================== GUARDS (host) ===================
   // weak hired guards: they hold a post and fire at the nearest changed in sight
@@ -946,7 +1252,7 @@
   }
   /* A guard that gets stuck in any way goes back to where guards start (the barracks door, the block entrance, or
      its own post): walled in, walking without getting anywhere, lost off the map, or on one job far too long. */
-  const homeOf = (g) => (g.station && g.post ? g.post : g.qz ? [-19.5 + ((g.slot || 3) - 3) * 0.8, 26.6] : g.slot >= 4 ? [-12.5, -13.6] : [16.2, 16.5]);
+  const homeOf = (g) => (g.station && g.post ? g.post : g.qz ? [-19.5 + ((g.slot || 3) - 3) * 0.8, 26.6] : [16.2, 16.5]); // every hired guard's home is the barracks door
   function inSolid(g, W) {
     for (const c of W.colliders) { if (!c.on || c.kind === 'door' || c.kind === 'pen' || !(c.lvl === 0 || c.lvl === 2 || c.lvl == null)) continue; if (g.x > c.minX + 0.05 && g.x < c.maxX - 0.05 && g.z > c.minZ + 0.05 && g.z < c.maxZ - 0.05) return true; }
     return false;
@@ -967,10 +1273,28 @@
     out.fx.push(['greset', h[0], h[1]]);
     return true;
   }
-  function hostGuards(world, dt, W, out) {
+  /* the base: the fenced yard, the motor pool and garage, the check lane outside the window (where guards fetch
+     citizens), the fenced hallway and the whole quarantine zone */
+  const BASE_BOXES = [[-26.8, 26.8, -22.8, 22.8], [25.4, 48.2, -22.8, -3.2], [-31.5, -23.2, -15.5, 7.6]];
+  function inBase(x, z) { if (inQuarantine(x, z)) return true; for (const b of BASE_BOXES) if (x > b[0] && x < b[1] && z > b[2] && z < b[3]) return true; return false; }
+  const BARRACKS_DOOR = [16.2, 16.5];
+  /* a guard who ends up outside the base for any reason is put back at the barracks door (the block's own guards at
+     the block entrance), except while a jeep mission is out */
+  /* the guards on the base list never leave it: the ones a Humvee mission needs are taken off the list for the
+     mission (they ride out in the jeeps), so anyone else found outside is walked back */
+  function leftBase(world, g, W, out, mission) {
+    void mission; if (g.crew || inBase(g.x, g.z) || !isFinite(g.x) || !isFinite(g.z)) return false;
+    const h = g.armor ? homeOf(g) : BARRACKS_DOOR; // the block's guards wear armour; the base's guards go to the barracks door
+    if (g.task && g.task.esc != null && world.esc) { const e = world.esc.find((q) => q.i === g.task.esc); if (e) { e.g = (e.g || []).filter((id) => id !== g.id); if (e.lead === g.id && e.st === 'walk') e.st = 'player'; } }
+    Object.assign(g, { x: h[0], z: h[1], task: null, trail: null, ret: null, pi: null, wait: 0, stuck: 0, stuckR: 0, pg: null, taskT: 0, inWall: 0, moving: 0, path: [] });
+    out.fx.push(['greset', h[0], h[1]]);
+    return true;
+  }
+  function hostGuards(world, dt, W, out, mission) {
     for (const g of world.guards) {
       if (g.hp <= 0) continue;
       g.cd = Math.max(0, (g.cd || 0) - dt);
+      if (leftBase(world, g, W, out, mission)) continue;
       if (unstick(world, g, dt, W, out)) continue;
       if (g.task) { crumb(g); g.ret = null; continue; } // on a job (moved by the game): leave a trail
       if (g.trail) { g.ret = retrace(g.trail); g.trail = null; if (g.ret.length < 2) g.ret = null; }
@@ -1005,10 +1329,10 @@
         const tgt = P[g.pi], tx = tgt[0] + ((g.slot % 3) - 1) * 1.2, tz = tgt[1] + (g.slot % 2 ? 1 : -1) * 0.8, d = EP.dist2(g.x, g.z, tx, tz);
         if (g.wait > 0) { g.wait -= dt; g.moving = 0; }
         else if (d > 0.4) {
-          let nx = g.x + (tx - g.x) / d * 1.6 * dt, nz = g.z + (tz - g.z) / d * 1.6 * dt; [nx, nz] = W.collide(nx, nz, 0.3, (c) => c.kind !== 'door');
-          g.stuck = Math.hypot(nx - g.x, nz - g.z) < 0.4 * dt ? (g.stuck || 0) + dt : 0; if (g.stuck > 2.5) { g.pi = (g.pi + 1) % P.length; g.stuck = 0; }
-          g.x = nx; g.z = nz; g.ry = EP.angLerp(g.ry || 0, Math.atan2(tx - g.x, tz - g.z), Math.min(1, dt * 6)); g.moving = 1;
-        } else { const st = g.qz && g.slot % 2 ? P.length - 1 : 1; g.pi = (g.pi + st) % P.length; g.wait = 2 + Math.random() * 3; g.moving = 0; }
+          const ox = g.x, oz = g.z; if (W.navStep(g, tx, tz, 1.6, dt) < 0.45) { g.pi = (g.pi + (g.qz && g.slot % 2 ? P.length - 1 : 1)) % P.length; g.nav = null; } // round the walls, never through them (Julian)
+          g.stuck = Math.hypot(g.x - ox, g.z - oz) < 0.4 * dt ? (g.stuck || 0) + dt : 0; if (g.stuck > 2.5) { g.pi = (g.pi + 1) % P.length; g.stuck = 0; g.nav = null; }
+          g.moving = 1;
+        } else { const st = g.qz && g.slot % 2 ? P.length - 1 : 1; g.pi = (g.pi + st) % P.length; g.wait = 0; g.moving = 1; } // straight on to the next point, no stopping to look round (Julian)
       }
     }
     const before = world.guards.length;
@@ -1021,7 +1345,8 @@
     for (const [id, v] of views) {
       if (v.st === 2) continue;
       const T = TYPES[v.type];
-      const ox = v.x - x, oz = v.z - z, d = Math.hypot(ox, oz) - T.r * 0.6;
+      const wo = v.type === 'spider' && v.g.userData.wk ? v.g.userData : null;
+      const ox = v.x + (wo ? wo.vx : 0) - x, oz = v.z + (wo ? wo.vz : 0) - z, d = Math.hypot(ox, oz) - T.r * 0.6;
       if (d > bd) continue;
       if ((ox * dx + oz * dz) / (Math.hypot(ox, oz) || 1) < 0.55) continue;
       bd = d; best = { id, x: v.x, z: v.z, type: v.type };
@@ -1031,10 +1356,10 @@
 
   // bodies that stay where the changed fell: the monster in its final dying pose, baked into a few
   // meshes so dozens of them cost little to draw
-  function corpse(type, seed, cut) {
-    const g = build(type, seed || 1);
+  function corpse(type, seed, cut, pose) {
+    const g = build(type, seed || 1); g.userData.pose = pose != null ? pose : (seed || 0) & 3;
     if (cut) markCut(g, type);
-    for (let i = 0; i < 30; i++) animate(g, 0.06, 2, 0, 0.05);
+    for (let i = 0; i < 70; i++) animate(g, 0.05, 2, 0, 0.05);
     g.updateMatrixWorld(true);
     const byMat = new Map();
     g.traverse((o) => {
@@ -1058,8 +1383,8 @@
   function cube() { const m = new THREE.Mesh(cubeGeo, cubeMat); m.position.y = 0.13; const g = new THREE.Group(); g.add(m); return g; }
 
   // network packing
-  function pack(list) { return list.map((m) => { const r = [m.id, TYPES[m.t].i, Math.round(m.x * 10), Math.round(m.z * 10), Math.max(0, Math.round(m.hp)), m.st, Math.round(m.ry * 100), (m.moving ? 1 : 0) + (m.rc ? 2 : 0)]; if (m.t === 'mega') r.push(m.carry ? m.carry.i : -1, m.carry ? m.carry.day : 0); return r; }); }
-  function unpack(arr) { return (arr || []).map((a) => ({ id: a[0], t: BY_I[a[1]] || 'husk', x: a[2] / 10, z: a[3] / 10, hp: a[4], st: a[5], ry: a[6] / 100, moving: a[7] & 1, rc: a[7] & 2, ci: a[8] == null ? -1 : a[8], cday: a[9] || 0 })); }
+  function pack(list) { return list.map((m) => { const r = [m.id, TYPES[m.t].i, Math.round(m.x * 10), Math.round(m.z * 10), Math.max(0, Math.round(m.hp)), m.st, Math.round(m.ry * 100), (m.moving ? 1 : 0) + (m.rc ? 2 : 0) + (m.rear ? 4 : 0)]; if (m.t === 'mega') r.push(m.carry ? m.carry.i : -1, m.carry ? m.carry.day : 0); return r; }); }
+  function unpack(arr) { return (arr || []).map((a) => ({ id: a[0], t: BY_I[a[1]] || 'husk', x: a[2] / 10, z: a[3] / 10, hp: a[4], st: a[5], ry: a[6] / 100, moving: a[7] & 1, rc: a[7] & 2, rear: a[7] & 4, ci: a[8] == null ? -1 : a[8], cday: a[9] || 0 })); }
 
-  EP.monsters = { retrace, script, TYPES, BY_I, build, animate, corpse, cube, spawn, setNextId, hostTick, hostGuards, hostPets, dogModel, dogDeath, animateDog, meleeHit, syncViews, clearViews, rayHit, nearestTo, viewsList, pack, unpack, breaches };
+  EP.monsters = { retrace, script, TYPES, BY_I, build, animate, corpse, cube, spawn, setNextId, hostTick, hostGuards, hostPets, petCommand, dogModel: (c, a) => { const g = dogModel(c, a); if (a === true) g.userData.glbDog = 1; return g; }, dogDeath: (g, dt) => { dogDeath(g, dt); if (g.userData.glbDog && EP.m3d) EP.m3d.animDog(g); }, animateDog: (g, dt, mv, at, sit) => { animateDog(g, dt, mv, at, sit); if (g.userData.glbDog && EP.m3d) EP.m3d.animDog(g); }, meleeHit, syncViews, clearViews, rayHit, nearestTo, viewsList, pack, unpack, breaches };
 })(window.EP);

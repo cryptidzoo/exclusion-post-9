@@ -5,8 +5,14 @@
   'use strict';
   const $ = EP.$;
   const G = { godMode: false };
-  const DOOR_IDS = ['booth', 'bunker', 'radio', 'gbarr', 'gate', 'gate2', 'pen', 'shop', 'egate', 'egate2', 'radio2', 'lgate', 'zgate', 'qdoor', 'qcell0', 'mailgate', 'mailgate2', 'sdoor', 'griddoor', 'griddoor2', 'qcell1', 'qcell2', 'qcell3', 'qcell4', 'pdoor', 'qupg', 'labgate', 'labdoor', 'labcell'];
-  const MAX_BODIES = 48, DOG_HP = 150, GUARD_HP = 180, ZONE_GUARD_HP = 215, MAX_QGUARDS = 3, MAX_ITEMS = 16, STOLEN_FINE = 20, NB_SHEETS = 5;
+  // the walk from the queue (behind the concrete screen) to the steel door and up the lane to the window
+  /* a mutant's blow takes a set share of a guard's 100 health: small 10%, large 15%, mega 30%
+     (body armour still softens it; a bloater's blast still depends on how close it went off) */
+  const PLAYER_DMG = { spbite: 20, spsmash: 20, sppierce: 20, splunge: 5, spike: 1, husk: 10, crawler: 10, screamer: 10, mimic: 10, mutant: 10, brood: 10, stalker: 15, brute: 15, tank: 15, hulk: 15, mega: 30, behemoth: 30, shepherd: 30 };
+  const QPATH = [[-30.4, -12.5], [-28.6, -11.3], [-28.4, -3], [-27.1, 0]];
+  const DOOR_IDS = ['booth', 'bunker', 'radio', 'gbarr', 'gate', 'gate2', 'pen', 'shop', 'egate', 'egate2', 'radio2', 'lgate', 'zgate', 'qdoor', 'qcell0', 'mailgate', 'mailgate2', 'sdoor', 'griddoor', 'griddoor2', 'qcell1', 'qcell2', 'qcell3', 'qcell4', 'pdoor', 'qupg', 'labgate', 'labdoor', 'labcell', 'ltdoor'];
+  const BAG_ONE = 1 / 3; // a trash bag holds three things
+  const MAX_BODIES = 48, DOG_HP = 150, GUARD_HP = 180, ZONE_GUARD_HP = 215, MAX_QGUARDS = 3, MAX_ITEMS = 16, STOLEN_FINE = 20, NB_SHEETS = 5, CLIP_COST = 2;
   // dropped things lie on one of these floors: ground, an upper storey, the bunker, the substation platform
   const FLOORS = [0, 3, -12, 1.4];
   const INVITE_URL = location.origin + location.pathname; let autoJoined = false;
@@ -18,7 +24,7 @@
   const GUARD_COST = 60, MAX_GUARDS = 4, FUEL_PER_CAN = 40, PAY = 15, PET_COST = 75, MAX_PETS = 2, ROAMERS = 14;
   const FUEL_RATE = 0.2; // 1% every 5 seconds
   const SHOP = [
-    { id: 'adog', name: 'Armoured dog', desc: 'A steel-plated vest, 150 health. Bites softer than a rifle round: it takes three dogs to pull down a mutant. Follows you and attacks the changed. Up to 2 each.', price: 40, pet: true, cat: 'kennel' },
+    { id: 'adog', name: 'Armoured dog', desc: 'A steel-plated vest, 150 health. Bites as hard as a guard\'s rifle round (12). Heels at your side wherever you go, inside the wire or out in the forest, and goes for the changed. H: stay / heel. Up to 2 each.', price: 40, pet: true, cat: 'kennel' },
     { id: 'pistol', name: 'Makarov pistol', desc: 'Comes with 8 rounds. Shooting a citizen at the window liquidates them.', price: 60, give: { gun: 'pistol' }, cat: 'shop' },
     { id: 'ammo_p', name: 'Pistol rounds ×16', desc: '9×18 mm', price: 15, give: { ammo: 'pistol', n: 16 }, cat: 'shop' },
     { id: 'rifle', name: 'Mosin rifle', desc: 'Long range, heavy damage. Comes with 5 rounds.', price: 160, give: { gun: 'rifle' }, cat: 'shop' },
@@ -29,10 +35,10 @@
     { id: 'vodka', name: 'Vodka', desc: 'Lowers stress a lot. Ruins your aim.', price: 12, give: { item: 'vodka' }, cat: 'shop' },
     { id: 'upg_flood', name: 'Floodlight upgrade', desc: 'Brighter lights around the fence', price: 90, upg: 'flood', cat: 'upgrade' },
     { id: 'upg_fence', name: 'Reinforce the fence', desc: 'Planks on every panel: wire holds 50% more', price: 120, upg: 'fence', cat: 'upgrade' },
-    { id: 'upg_barr2', name: 'Build Barracks B', desc: 'A second guard barracks north of the booth: room for four more guards (8 in all).', price: 300, upg: 'barr2', cat: 'upgrade' },
+    { id: 'upg_barr2', name: 'Build Barracks B', desc: 'A second guard barracks north of the booth: barracks level two, room for 6 hired guards in all.', price: 300, upg: 'barr2', cat: 'upgrade' },
     { id: 'upg_glass', name: 'Armoured window glass', desc: 'The booth window takes much more before it breaks.', price: 140, upg: 'glass', cat: 'upgrade' },
     { id: 'upg_fuel', name: 'Generator overhaul', desc: 'The generators burn 40% less fuel.', price: 160, upg: 'fuel', cat: 'upgrade' },
-    { id: 'upg_bfloor', name: 'Barracks second floor', desc: 'Builds an upper floor on the guard barracks, with outside stairs on its east side: two more guard bunks.', price: 180, upg: 'bfloor', cat: 'upgrade' },
+    { id: 'upg_bfloor', name: 'Barracks second floor', desc: 'Builds an upper floor on the guard barracks, with outside stairs on its east side: barracks level two, room for 6 hired guards in all.', price: 180, upg: 'bfloor', cat: 'upgrade' },
     { id: 's2_medkit', name: 'Medkit', desc: 'Restores 55 health', price: 28, give: { item: 'medkit' }, cat: 'shop2' },
     { id: 's2_battery', name: 'Flashlight battery', desc: 'Also powers the UV lamp', price: 9, give: { item: 'battery' }, cat: 'shop2' },
     { id: 's2_ammo_p', name: 'Pistol rounds ×16', desc: '9×18 mm', price: 14, give: { ammo: 'pistol', n: 16 }, cat: 'shop2' },
@@ -62,10 +68,10 @@
   // ====================== WORLD (host) ======================
   // the desk travels as a plain list in this order (saves room in the presence packet)
   const DESK_KEYS = ['i', 'p', 'f', 'k1', 'k2', 'k3', 'n1', 'n2', 'n3', 's1', 's2', 's3', 'c1', 'c2', 'c3', 'm1', 'm2', 'm3', 'sym', 'mg', 'my', 'mr', 'f2'];
-  function freshDesk(w) { return { i: 'x', p: 'x', f: 'n', k1: 'd', k2: w && w.day >= 2 ? 'd' : 'x', k3: w && w.day >= 3 ? 'd' : 'x', n1: w ? w.desk.n1 : NB_SHEETS, n2: w ? w.desk.n2 : NB_SHEETS, n3: w && w.desk.n3 != null ? w.desk.n3 : NB_SHEETS, s1: 'x', s2: 'x', s3: 'x', c1: 0, c2: 0, c3: 0, m1: 0, m2: 0, m3: 0, sym: '', mg: 'd', my: 'd', mr: 'd', f2: 'n' }; }
+  function freshDesk(w) { return { i: 'x', p: 'x', f: 'n', k1: w && w.desk.n1 < 0 ? 'x' : 'd', k2: w && w.day >= 2 ? (w.desk.n2 < 0 ? 'x' : 'd') : 'x', k3: w && w.day >= 3 ? (w.desk.n3 < 0 ? 'x' : 'd') : 'x', /* a binned clipboard (n < 0) stays gone until a new one is bought */ n1: w ? w.desk.n1 : NB_SHEETS, n2: w ? w.desk.n2 : NB_SHEETS, n3: w && w.desk.n3 != null ? w.desk.n3 : NB_SHEETS, s1: 'x', s2: 'x', s3: 'x', c1: 0, c2: 0, c3: 0, m1: 0, m2: 0, m3: 0, sym: '', mg: 'd', my: 'd', mr: 'd', f2: 'n' }; }
   function newWorld(seed) {
     const w = {
-      seed: seed >>> 0, day: 1, ph: 'brief', t: 0, clock: 480, vi: 0, vs: 'none', vx: -28.8, vz: -12, vo: '', vt: 0, vpath: [], vcount: 6, lv: null,
+      seed: seed >>> 0, day: 1, ph: 'brief', t: 0, clock: 480, vi: 0, vs: 'none', vx: -33.8, vz: -13.5, vo: '', vt: 0, vpath: [], vcount: 6, lv: null,
       dec: '', cor: '', mk: [], money: 60, warn: 0, st: [0, 0, 0, 0, 0, 0, 0], fence: null, doors: 0,
       fuel: [100, 100, 100], lever: 0, shift: 0, br: [0, 0, 0, 0, 0], bo: 0, radio: [0, 0], lock: [0, 0], freq: [98, 98], shutter: 0, guards: [], gid: 1, pets: [], pid: 1, checks: 0,
       monsters: [], hits: [], fx: [], grants: [], nid: 1, upg: [0, 0], pen: [], spawnQ: [], nightLen: 120, retry: 0, snap: null, cacheDay: 0, roamT: 0,
@@ -75,24 +81,24 @@
     w.bodies = []; w.bid = 1; w.sg = []; w.sgid = 1;
     EP.director.init(w);
     staffStation(w);
-    // the post starts with two guards
-    hireGuard(w, true); hireGuard(w, true);
+    // the post starts with two guards of its own: they stand in front of the bunker and do not count against the barracks cap
+    baseGuards(w, 2);
     return w;
   }
   function fenceMax(w, s) { return s.kind === 'concrete' ? 140 : s.kind === 'gate' ? 160 * (w.upg[1] ? 1.5 : 1) : s.kind === 'window' ? (w.upg[3] ? 8 : 5) : 100 * (w.upg[1] ? 1.5 : 1); }
-  function lit(w) { return !!(w.grid && w.grid.done) || (!!w.lever && w.fuel.some((f) => f > 0)); }
-  function maxGuards(w) { const u = w.upg || []; return 4 + (u[2] ? 4 : 0) + (u[5] ? 2 : 0); }
+  function lit(w) { if (EP.rb && EP.rb.blackout(w)) return false; return !!(w.grid && w.grid.done) || (!!w.lever && w.fuel.some((f) => f > 0)); }
+  function maxGuards(w) { const u = w.upg || []; return (u[2] || u[5]) ? 6 : 4; } // barracks level one: 4 hired, level two: 6 (the post's own two are extra)
   const price = (w, it) => (it.upg || it.pet || it.fixed ? it.price : Math.round(it.price * EP.days.costMul(w ? w.day : 1)));
   function breakersOn(w) { return w.br.every((n) => n >= 3); }
   function powered(w) { return lit(w) && breakersOn(w); }
   function online(w) { return powered(w) && w.radio[0] && w.radio[1] && w.lock[0] && w.lock[1]; }
-  function snapshotDay(w) { w.snap = JSON.stringify({ money: w.money, warn: w.warn, st: w.st, fence: w.fence, fuel: w.fuel, upg: w.upg, day: w.day, guards: w.guards.length, n1: w.desk.n1, n2: w.desk.n2, n3: w.desk.n3 }); }
+  function snapshotDay(w) { w.snap = JSON.stringify({ money: w.money, warn: w.warn, st: w.st, fence: w.fence, fuel: w.fuel, upg: w.upg, day: w.day, guards: w.guards.filter((g) => !g.base).length, gb: w.guards.filter((g) => g.base).length, n1: w.desk.n1, n2: w.desk.n2, n3: w.desk.n3 }); }
   function restoreDay(w) {
     if (!w.snap) return;
     const s = JSON.parse(w.snap);
     Object.assign(w, { money: s.money, warn: s.warn, st: s.st, fence: s.fence, fuel: s.fuel, upg: s.upg, day: s.day });
     w.desk.n1 = s.n1; w.desk.n2 = s.n2; w.desk.n3 = s.n3 != null ? s.n3 : NB_SHEETS;
-    w.guards = []; for (let i = 0; i < s.guards; i++) hireGuard(w, true);
+    w.guards = []; baseGuards(w, s.gb != null ? s.gb : Math.min(2, s.guards)); for (let i = 0; i < (s.gb != null ? s.guards : Math.max(0, s.guards - 2)); i++) hireGuard(w, true);
     w.monsters = []; w.retry++; startPhase(w, 'brief');
   }
   function nid(w) { return w.nid++; }
@@ -101,39 +107,21 @@
   function pushGrant(w, peer, item) { w.grants.push([nid(w), peer, item]); if (w.grants.length > 8) w.grants.shift(); }
 
   function startPhase(w, ph) {
+    if (ph === 'evening' || ph === 'night') ph = 'dawn'; // old saves and old peers: there is no night shift
     w.ph = ph; w.t = 0;
-    const def = EP.days.get(w.day);
     if (ph === 'brief') {
       snapshotDay(w);
-      w.clock = 450; w.dec = ''; w.cor = ''; w.mk = []; w.vi = 0; w.vs = 'none'; w.lv = null; w.todayEarn = 0; w.todayMist = 0; w.checks = 0;
+      w.clock = 450; w.dec = ''; w.cor = ''; w.mk = []; w.vi = 0; w.vs = 'none'; w.lv = null; w.todayEarn = 0; w.todayMist = 0; w.checks = 0; w.nightKills = 0; w.megaD = 0;
       w.vcount = EP.days.visitorCount(w.seed, w.day);
-      w.lock = [0, 0]; w.radio = [0, 0]; w.freq = EP.days.freqs(w.seed, w.day); w.br = [0, 0, 0, 0, 0]; w.bo = 0; w.shutter = 0; w.shift = 0;
+      w.lever = 0; /* the generator lever is back off every morning: flip it again */ w.lock = [0, 0]; w.radio = [0, 0]; w.freq = EP.days.freqs(w.seed, w.day); w.br = [0, 0, 0, 0, 0]; w.bo = 0; w.shutter = 0; w.shift = 0;
       w.desk = freshDesk(w);
       staffStation(w);
       if (mode === 'solo') { saveSolo(); if (w.day > 1) EP.fx.toast('Autosaved: start of day ' + w.day + '.', '', 2200); }
-    } else if (ph === 'day') { w.clock = 480; w.vs = 'none'; }
-    else if (ph === 'evening') { w.clock = 1080; w.vs = 'none'; w.lv = null; w.desk = freshDesk(w);
-      // day 7: as soon as the last citizen is through, the mega mutant comes for the quarantine block for the first time
-      if (def.megaEvening && (w.megas || 0) < 5) { const [x, z] = spawnPoint('qb'); EP.monsters.spawn(w, 'mega', x, z); w.megas = (w.megas || 0) + 1; pushFx(w, 'megacome', x, z); } }
-    else if (ph === 'night') { w.clock = 1320; w.nightLen = def.night.dur; w.nightKills = 0; w.qmTonight = EP.director.nightBreakouts(w); planNight(w, def); }
-    else if (ph === 'dawn') { w.clock = 330; noteDead(w); w.monsters = w.monsters.filter((m) => m.home); dropBodies(w); const wage = 20 + w.day * 2; w.money += wage; w.wage = wage; }
+    } else if (ph === 'day') { w.clock = 480; w.vs = 'none'; w.endT = 0; w.megaT = 0; }
+    /* no night shift any more: when the day ends everyone goes down to the bunker and sleeps through to the next morning
+       ('dawn' is that night's sleep); the day's wage is paid as they go down */
+    else if (ph === 'dawn') { w.clock = 1320; w.vs = 'none'; w.lv = null; w.desk = freshDesk(w); noteDead(w); w.monsters = w.monsters.filter((m) => m.home && m.st !== 2); dropBodies(w); w.spawnQ = []; const wage = 20 + w.day * 2; w.money += wage; w.wage = wage; }
     EP.director.onPhase(w, ph);
-  }
-  function planNight(w, def) {
-    const q = [], types = Object.entries(def.night.types), r = EP.RNG(EP.hash(w.seed, 'night', w.day, w.retry));
-    const total = def.night.count + (w.infToday || 0) * 2;
-    for (let i = 0; i < total; i++) q.push([w.nightLen * 0.78 * (i / total) + r.range(0, 6), r.weighted(types), 'out']);
-    for (let i = 0; i < (w.qmTonight || 0); i++) q.push([20 + i * 8, 'mutant', 'pen']);
-    if ((def.events || []).includes('horde')) for (let i = 0; i < 8; i++) q.push([w.nightLen * 0.6 + i * 1.2, r.pick(['mutant', 'crawler']), 'out']);
-    if (def.night.boss) q.push([w.nightLen * (w.day === 10 ? 0.05 : 0.33), w.day === 10 ? 'behemoth' : 'shepherd', 'east']);
-    if (megaNight(w.day) && (w.megas || 0) < 5) { q.push([w.nightLen * 0.2, 'mega', 'qb']); w.megas = (w.megas || 0) + 1; }
-    if (def.night.swarm) q.push([w.nightLen * 0.3, 'brute', 'swarm']);
-    // night 8: eight of them go for the quarantine block, from both sides, and nothing else comes
-    if (def.night.qz) q.length = 0;
-    for (let i = 0; i < (def.night.qz || 0); i++) q.push([6 + i * 5.5 + r.range(0, 3), 'mutant', 'qz' + (i % 2)]);
-    w.qzN = 0; w.qzb = 0;
-    q.sort((a, b) => a[0] - b[0]);
-    w.spawnQ = q; w.infToday = 0;
   }
   function megaNight(day) { return EP.days.megaNight(day); }
   function spawnPoint(where, near) {
@@ -153,8 +141,22 @@
     if (!vcache.has(key)) { vcache.set(key, EP.visitors.generate(w.seed, w.day, i)); if (vcache.size > 60) vcache.delete(vcache.keys().next().value); }
     return vcache.get(key);
   }
-  function callNext(w) { if (w.vi >= w.vcount) { endDay(w); return; } pushFx(w, 'buzz', -24.8, 2.3); w.vs = 'walk'; w.vo = ''; w.vt = 0; w.vx = -28.8; w.vz = -12; w.vpath = [[-28.4, -3], [-27.1, 0]]; }
-  function endDay(w) { if (w.ph !== 'day') return; const left = w.vcount - w.vi; if (left > 0) w.money -= left * 5; startPhase(w, 'evening'); }
+  function callNext(w) { if (w.vi >= w.vcount) { endDay(w); return; } pushFx(w, 'buzz', -24.8, 2.3); w.vs = 'walk'; w.vo = ''; w.vt = 0; w.vx = -33.8; w.vz = -13.5; w.vpath = QPATH.map((p) => p.slice()); }
+  function endDay(w) { if (w.ph !== 'day') return; const left = w.vcount - w.vi; if (left > 0) w.money -= left * 5; startPhase(w, 'dawn'); }
+  /* the scheduled mega mutant attacks (day 7, then every third day after day 10): it comes for the quarantine block
+     as soon as the last citizen is through, and the shift does not end until it is dead or gone */
+  function megaDay(w) { const def = EP.days.get(w.day); return !!(def.megaEvening || megaNight(w.day)); }
+  function megaHold(w, dt) {
+    if (!megaDay(w)) return false;
+    if (!w.megaD) { if (w.vi < w.vcount || w.vs !== 'none' || w.lv || (w.megas || 0) >= 5 + Math.floor(Math.max(0, w.day - 10) / 3)) return false; const [x, z] = spawnPoint('qb'); const m = EP.monsters.spawn(w, 'mega', x, z, { rc: 0 }); w.megas = (w.megas || 0) + 1; w.megaD = m ? m.id : -1; pushFx(w, 'megacome', x, z); return true; }
+    const m = w.monsters.find((q) => q.id === w.megaD && q.st !== 2 && !q.gone);
+    if (m) { w.megaT = (w.megaT || 0) + dt; if (w.megaT > 240 && !m.flee) { m.flee = true; m.route = null; pushFx(w, 'megaretreat', m.x, m.z); } }
+    return !!m;
+  }
+  /* the daily checks: once the last citizen is through the shift stays open for them, two minutes at most
+     whatever is left undone then costs 10 coins each */
+  const CHECK_GRACE = 120;
+  function checksHold(w, dt) { if (!(EP.director.checksLeft && EP.director.checksLeft(w) > 0)) { w.endT = 0; return false; } w.endT = (w.endT || 0) + dt; return w.endT < CHECK_GRACE; }
   // the folder is handed over: the symbol on it is the verdict
   function decide(w, sym, peer, viaShot) {
     if (w.ph !== 'day' || w.vs !== 'window') return;
@@ -170,7 +172,7 @@
       else if (commissar) { w.warn++; msg = 'The Commissar writes your mistake down.'; }
       if (verdict === 'Q' && v.verdict === 'K') w.st[4]++;
     }
-    w.dec += verdict; w.cor += ok ? '1' : '0'; w.mk.push([viaShot ? -1 : w.desk.c1 + w.desk.c2 + (w.desk.c3 || 0), v.total]);
+    w.dec += verdict; w.cor += ok ? '1' : '0'; w.mk.push([viaShot ? -1 : EP.days.points(w.desk.c1, w.desk.c2, w.desk.c3 || 0), v.total]);
     pushFx(w, ok ? 'ok' : 'bad', 0, 0);
     if (msg) pushFx(w, 'cite:' + msg, 0, 0);
     // the folder leaves with the citizen; a fresh one must come from the cabinet
@@ -187,22 +189,32 @@
   function moveVisitor(w, dt) {
     const step = (o, sp) => { const tgt = o.path[0]; if (!tgt) return true; const dx = tgt[0] - o.x, dz = tgt[1] - o.z, d = Math.hypot(dx, dz); if (d < 0.15) o.path.shift(); else { o.x += dx / d * Math.min(d, sp * dt); o.z += dz / d * Math.min(d, sp * dt); } return false; };
     if (w.vs === 'walk') {
-      const o = { x: w.vx, z: w.vz, path: w.vpath }; const done = step(o, 1.45); w.vx = o.x; w.vz = o.z;
+      const o = { x: w.vx, z: w.vz, path: w.vpath }; const done = step(o, 1.9); // a little quicker up to the window (Julian) w.vx = o.x; w.vz = o.z;
       if (done) { w.vs = 'window'; w.vt = 0; w.desk.i = 'c'; w.desk.p = 'c'; pushFx(w, 'arrive', -27.1, 0); }
     } else if (w.vs === 'window') w.vt += dt;
     else if (w.vs === 'none') w.vt += dt;
     const lv = w.lv;
     if (lv) {
-      if (lv.vo === 'K') { lv.t += dt; if (lv.t > 3.2) w.lv = null; } else if (step(lv, 1.7)) w.lv = null;
+      if (lv.vo === 'K') { lv.t += dt; if (lv.t > 3.2) w.lv = null; } else if (step(lv, 2.1)) w.lv = null;
     }
   }
+  /* the post's own two guards: they spawn in front of the barracks door, hold that spot as their post and are not
+     counted against the guard cap (4, or 6 with the second barracks level) */
+  const BASE_SPOTS = [[14.4, 15.4], [14.4, 17.6]]; // in front of the barracks door
+  function baseGuards(w, n) {
+    for (let k = 0; k < n; k++) {
+      const used = new Set(w.guards.filter((g) => g.base).map((g) => g.slot)); let slot = 100; while (used.has(slot)) slot++;
+      const p = BASE_SPOTS[(slot - 100) % BASE_SPOTS.length];
+      w.guards.push({ id: w.gid++, slot, base: 1, x: p[0], z: p[1], hp: GUARD_HP, cd: 1, ry: -Math.PI / 2, moving: 0 }); // they walk the patrol inside the wire like the rest
+    }
+  }
+  const hiredCount = (w) => w.guards.filter((g) => !g.base).length;
   function hireGuard(w, free) {
-    if (w.guards.length >= maxGuards(w)) return false;
+    if (hiredCount(w) >= maxGuards(w)) return false;
     if (!free) { if (w.money < GUARD_COST) return false; w.money -= GUARD_COST; }
-    const used = new Set(w.guards.map((g) => g.slot)); let slot = 0; while (used.has(slot)) slot++;
-    w.guards.push({ id: w.gid++, slot, x: slot >= 4 ? -12.5 : 16.2, z: slot >= 4 ? -13.6 : 16.5, hp: GUARD_HP, cd: 1, post: W.GUARD_POSTS[slot % W.GUARD_POSTS.length], ry: 0, moving: 0 });
+    const used = new Set(w.guards.filter((g) => !g.base).map((g) => g.slot)); let slot = 0; while (used.has(slot)) slot++;
+    w.guards.push({ id: w.gid++, slot, x: 13.4 - (slot % 3) * 0.9, z: 15.6 + Math.floor(slot / 3) * 1.0, /* every guard starts in front of the barracks */ hp: GUARD_HP, cd: 1, post: W.GUARD_POSTS[slot % W.GUARD_POSTS.length], ry: 0, moving: 0 });
     // the first guard you hire stands watch over the jeeps in the motor pool, all day and all night
-    if (slot === 0 && EP.veh) Object.assign(w.guards[w.guards.length - 1], { x: EP.veh.POST[0], z: EP.veh.POST[1], station: 1, post: EP.veh.POST, face: Math.PI });
     return true;
   }
   // the two guards that come with the quarantine block's station
@@ -223,17 +235,18 @@
   }
   // the changed leave a body and a black cube where they fell; both stay until bagged
   const deadSeen = new Map();
-  function noteDead(w) { for (const m of w.monsters) if (m.st === 2) deadSeen.set(m.id, { x: m.x, z: m.z, ry: m.ry || 0, t: m.t, rc: m.rc || 0 }); }
+  function noteDead(w) { for (const m of w.monsters) if (m.st === 2) deadSeen.set(m.id, { x: m.x, z: m.z, ry: m.ry || 0, t: m.t, rc: m.rc || 0, nb: m.nb || 0 }); }
   function dropBodies(w) {
     if (!deadSeen.size) return;
     const alive = new Set(w.monsters.map((m) => m.id));
     for (const [id, d] of deadSeen) {
       if (alive.has(id)) continue;
       deadSeen.delete(id);
+      if (d.nb || d.t === 'spider') continue; // the radio base: far from the post, nobody bags these
       if (!w.bodies) { w.bodies = []; w.bid = 1; }
       const ti = EP.monsters.TYPES[d.t] ? EP.monsters.TYPES[d.t].i : 8;
       // a body with the red cut on its chest goes to the research lab
-      if (d.t !== 'bloater') w.bodies.push({ id: w.bid++, k: 0, t: ti, x: d.x, z: d.z, ry: d.ry, pu: d.rc ? 1 : 0 }); /* only the ones that carried the mark alive (1 in 20, set at spawn) */
+      if (d.t !== 'bloater') w.bodies.push({ id: w.bid++, k: 0, t: ti, x: d.x, z: d.z, ry: d.ry, pu: d.rc ? 1 : 0, pv: id & 3 }); /* only the ones that carried the mark alive (1 in 20, set at spawn) */
       // a black cube where it fell; the mega mutant leaves four
       const nc = d.t === 'mega' ? 4 : 1;
       for (let c = 0; c < nc; c++) { const a = d.ry + 1.4 + c * 1.57, rr = nc > 1 ? 1.6 : 0.75; w.bodies.push({ id: w.bid++, k: 1, t: ti, x: d.x + Math.sin(a) * rr, z: d.z + Math.cos(a) * rr, ry: c * 0.7 }); }
@@ -242,7 +255,7 @@
   }
   function spawnRoamer(w) {
     const n = W.NESTS[Math.floor(Math.random() * W.NESTS.length)];
-    EP.monsters.spawn(w, Math.random() < 0.15 ? 'tank' : 'mutant', n[0] + Math.random() * 4 - 2, n[1] + Math.random() * 4 - 2, { home: [n[0], n[1]] });
+    EP.monsters.spawn(w, Math.random() < 0.15 ? 'tank' : 'mutant', n[0] + Math.random() * 4 - 2, n[1] + Math.random() * 4 - 2, { home: [n[0], n[1]], amb: 1 });
   }
 
   // ---------- host tick ----------
@@ -276,31 +289,19 @@
       }
     } else if (w.ph === 'win') { if (allReady(w.day + 'win')) { w.endless = true; w.day++; startPhase(w, 'brief'); } }
     else if (w.ph === 'day') {
-      const dayLen = w.vcount * 110 + 240 + (EP.days.get(w.day).radioComplex ? 360 : 0);
-      w.clock = 480 + Math.min(600, (w.t / dayLen) * 600);
+      /* no clock: the day moves as the work gets done. Each citizen dealt with and each daily check logged moves the
+         light on; it stays where it is while a scheduled event (a scene, an attack, a mission) is going on */
+      { const checksDone = w.duty ? 3 - EP.director.checksLeft(w) : 0, units = (w.vcount || 1) + 1;
+        const prog = EP.clamp((w.vi + checksDone / 3) / units, 0, 0.98); w.prog = prog;
+        w.clock = EP.damp(w.clock || 480, 480 + prog * 600, 0.8, dt); }
       moveVisitor(w, dt);
-      if (w.vi >= w.vcount && w.vs === 'none' && !w.lv && !(w.esc && w.esc.length) && !(EP.veh && EP.veh.blocksDayEnd(w)) && !(EP.ps && EP.ps.holdDay(w)) && !(EP.town && EP.town.holdDay(w)) && !(EP.cull && EP.cull.holdDay(w)) && !(EP.d10 && EP.d10.holdDay(w)) && w.sc !== 'b9') endDay(w);
-      else if (w.clock >= 1080 && w.ph === 'day' && !(EP.veh && EP.veh.blocksDayEnd(w)) && !(EP.ps && EP.ps.holdDay(w)) && !(EP.town && EP.town.holdDay(w)) && !(EP.cull && EP.cull.holdDay(w)) && !(EP.d10 && EP.d10.holdDay(w)) && w.sc !== 'b9') { pushFx(w, 'timeup', 0, 0); endDay(w); }
-    } else if (w.ph === 'evening') { w.clock = 1080 + (w.t / 80) * 240; if (w.t >= 80) startPhase(w, 'night'); }
-    else if (w.ph === 'night') {
-      w.clock = 1320 + (w.t / w.nightLen) * 420;
-      while (w.spawnQ.length && w.spawnQ[0][0] <= w.t) {
-        const [, type, where] = w.spawnQ.shift(), [x, z] = spawnPoint(where);
-        const lead = EP.monsters.spawn(w, type, x, z);
-        // night 4: one of the ones that come over the back fence carries the red cut for the lab
-        if (w.day === 4 && type === 'mutant' && w.flags && !w.flags.rc4 && lead) { w.flags.rc4 = 1; lead.rc = 1; }
-        // the quarantine attackers: the first two go for the people in the cells
-        if (lead && /^qz/.test(where)) { lead.qz = (w.qzN || 0) < 2 ? 2 : 1; w.qzN = (w.qzN || 0) + 1; }
-        // night 5: the first big one walks in with four small ones close around it
-        if (where === 'swarm') { for (let k = 0; k < 4; k++) EP.monsters.spawn(w, 'brood', x + Math.sin(k * 1.57) * 1.9, z + Math.cos(k * 1.57) * 1.9, { lead: lead.id, slot: k }); pushFx(w, 'swarmcome', x, z); }
-        if (type === 'shepherd' || type === 'behemoth') pushFx(w, type === 'behemoth' ? 'behemoth' : 'boss', x, z);
-        if (type === 'mega') pushFx(w, 'megacome', x, z);
-        if (where === 'pen') pushFx(w, 'breakout', x, z);
-      }
-      if (w.t >= w.nightLen) { pushFx(w, 'dawnbreak', 0, 0); startPhase(w, 'dawn'); }
+      const scripted = (EP.veh && EP.veh.blocksDayEnd(w)) || (EP.ps && EP.ps.holdDay(w)) || (EP.rb && EP.rb.holdDay(w)) || (EP.town && EP.town.holdDay(w)) || (EP.cull && EP.cull.holdDay(w)) || (EP.d10 && EP.d10.holdDay(w)) || w.sc === 'b9' || (w.sc && /^(uvcall|lead|trail|return|ask|lore|ozfight|w11|w11c)$/.test(w.sc));
+      const mh = megaHold(w, dt);
+      if (w.vi >= w.vcount && w.vs === 'none' && !w.lv && !(w.esc && w.esc.length) && !scripted && !mh && !checksHold(w, dt)) endDay(w);
     } else if (w.ph === 'over') { if (allReady(w.day + 'over')) restoreDay(w); }
-    // the forest path is never empty
-    if (w.ph !== 'over') {
+    // the forest path is never empty, from day 3 on. Days 1 and 2 are quiet: no ambient monster can exist, only the scheduled events bring any
+    if (w.day <= 2 && w.monsters.some((m) => m.amb)) w.monsters = w.monsters.filter((m) => !m.amb);
+    if (w.ph !== 'over' && w.day > 2) {
       w.roamT -= dt;
       const roam = w.monsters.filter((m) => m.home && m.st !== 2).length;
       if (roam < ROAMERS && (w.roamT <= 0 || roam < 6)) { spawnRoamer(w); w.roamT = 18; }
@@ -316,8 +317,9 @@
       if (EP.d10) EP.d10.targets(w, targets);
       W.shutterDown = !!w.shutter;
       EP.monsters.hostTick(w, dt, targets, W, out);
-      EP.monsters.hostGuards(w, dt, W, out);
-      const st = { guards: w.sg || [], monsters: w.monsters }; EP.monsters.hostGuards(st, dt, W, out); w.sg = st.guards;
+      const mission = !!(EP.veh && EP.veh.onMission && EP.veh.onMission(w));
+      EP.monsters.hostGuards(w, dt, W, out, mission);
+      const st = { guards: w.sg || [], monsters: w.monsters, esc: w.esc }; EP.monsters.hostGuards(st, dt, W, out, mission); w.sg = st.guards;
       EP.monsters.hostPets(w, dt, W, out, ps.map((p) => (p.ug ? Object.assign({}, p, { x: W.BUNKER_TOP.x, z: W.BUNKER_TOP.z + 1 }) : p)));
       out.hits.forEach((h) => {
         const id = String(h[0]);
@@ -325,7 +327,7 @@
         else if (id.length < 8 && id.charAt(0) === 'd') { const d = w.pets.find((q) => 'd' + q.id === id); if (d) d.hp -= h[1]; }
         else if (id.length < 8 && id.charAt(0) === 's') { const g = (w.sg || []).find((q) => 's' + q.id === id); if (g) g.hp -= h[1] * (g.armor ? 0.7 : 1); }
         else if (id.length < 8 && id.charAt(0) === 'a' && id.charAt(1) === 'j') { if (EP.d10) EP.d10.hitJeep(w, id, h[1]); }
-        else pushHit(w, h[0], h[1], h[2]);
+        else pushHit(w, h[0], h[2] && PLAYER_DMG[h[2]] ? PLAYER_DMG[h[2]] : h[1], h[2]);
       });
       out.fx.forEach((f) => { if (f[0] === 'gshot') pushFx(w, 'gshot:' + Math.round(f[3] * 10) + ':' + Math.round(f[4] * 10), f[1], f[2]); else pushFx(w, f[0], f[1], f[2]); });
       out.kills.forEach((m) => { w.money += Math.ceil(EP.monsters.TYPES[m.t].bounty / 2); w.st[2]++; w.nightKills++; });
@@ -339,8 +341,8 @@
       w.monsters.forEach((m) => { if (m.st === 2 && m.carry) { const c = m.carry; m.carry = null; const busy = (seat) => w.cell.some((q) => q.seat === seat); const seat = c.seat >= 0 && !busy(c.seat) ? c.seat : EP.director.freeSeat(w); if (seat >= 0) { w.cell.push({ i: c.i, day: c.day, k: c.k, seat }); pushFx(w, 'rescued', m.x, m.z); } } });
     }
     dropBodies(w);
-    if ((w.ph === 'night' || w.ph === 'day') && ps.length && ps.every((p) => !p.alive) && w.t > 2) { w.overReason = 'dead'; startPhase(w, 'over'); }
-    if (w.ph === 'day' || w.ph === 'evening' || w.ph === 'night' || w.ph === 'dawn') {
+    if (w.ph === 'day' && ps.length && ps.every((p) => !p.alive) && w.t > 2) { w.overReason = 'dead'; startPhase(w, 'over'); }
+    if (w.ph === 'day') {
       if (integrity(w).pct <= 0) { if (!w.igT) pushFx(w, 'igzero', 0, 0); w.igT = (w.igT || 0) + dt; if (w.igT >= IG_GRACE) { w.igT = 0; w.overReason = 'integrity'; startPhase(w, 'over'); } } else w.igT = 0;
     } else w.igT = 0;
     if (!w.fence || w.fence.length !== W.segments.length) w.fence = W.segments.map((s) => fenceMax(w, s));
@@ -385,8 +387,17 @@
     } else if (type === 'drawer') {
       if (holding(w, peer)) return;
       if (D.f === 'n') { D.f = peer; pushFx(w, 'drawer', 0, 0); }
-      else if (D.n1 <= 0 || (w.day >= 2 && D.n2 <= 0) || (w.day >= 3 && D.n3 <= 0)) { ['n1', 'n2', 'n3'].forEach((n) => { if (!(D[n] > 0)) D[n] = NB_SHEETS; }); pushFx(w, 'newnb', 0, 0); }
       else if (D.f2 === 'n' || D.f2 == null) { D.f2 = peer; pushFx(w, 'drawer', 0, 0); }
+    } else if (type === 'buyclip') {
+      /* the clipboard drawer (Julian): a fresh clipboard with a full pad for 2 coins, for whichever one was binned */
+      if (holding(w, peer)) return;
+      const nb = ['1', '2', '3'].find((q) => (q === '1' || w.day >= +q) && D['k' + q] === 'x'); if (!nb) return;
+      if (w.money < CLIP_COST) { pushGrant(w, peer, 'nofunds'); return; }
+      w.money -= CLIP_COST; D['k' + nb] = peer; D['n' + nb] = NB_SHEETS; pushFx(w, 'clipbuy', 0, 0);
+    } else if (type === 'binclip') {
+      // an empty clipboard goes in the bin by the desk; it is gone until a new one is bought
+      const nb = a[2] === 3 ? 3 : a[2] === 2 ? 2 : 1; if (D['k' + nb] !== peer || D['n' + nb] > 0) return;
+      D['k' + nb] = 'x'; D['n' + nb] = -1; pushFx(w, 'clipbin', 0, 0);
     } else if (type === 'vscan') {
       if (w.vs === 'window' && w.day >= 3) { w.vscan = w.vi; pushFx(w, 'vscan', -25.55, -2.2); }
     } else if (type === 'rip') {
@@ -408,7 +419,8 @@
     } else if (type === 'dmg') {
       const m = w.monsters.find((q) => q.id === a[2]); if (!m || m.st === 2) return;
       m.dmgTaken = (m.dmgTaken || 0) + EP.clamp(+a[3] || 0, 0, 400); m.hp -= EP.clamp(+a[3] || 0, 0, 400); if (m.t === 'mega' && w.day < 10) m.hp = Math.max(1, m.hp); // before day 10 it cannot die
-      if (Array.isArray(a[4]) && m.t !== 'shepherd' && m.t !== 'brute' && m.t !== 'mega') { const kb = m.t === 'tank' ? 0.5 : 1; m.kb = [EP.clamp(+a[4][0] || 0, -1.5, 1.5) * kb, EP.clamp(+a[4][1] || 0, -1.5, 1.5) * kb]; m.kbT = 0.18; }
+      if (m.t === 'spider' && EP.rb) EP.rb.spiderHurt(w, m, peer, EP.clamp(+a[3] || 0, 0, 400));
+      if (Array.isArray(a[4]) && m.t !== 'shepherd' && m.t !== 'brute' && m.t !== 'mega' && m.t !== 'spider') { const kb = m.t === 'tank' ? 0.5 : 1; m.kb = [EP.clamp(+a[4][0] || 0, -1.5, 1.5) * kb, EP.clamp(+a[4][1] || 0, -1.5, 1.5) * kb]; m.kbT = 0.18; }
       if (m.home) m.aggro = true;
       if (m.t === 'mimic' && m.st !== 3) m.st = 3;
       if (m.hp <= 0) {
@@ -422,7 +434,7 @@
       }
     } else if (type === 'repair') { const i = a[2]; if (!w.fence || w.fence[i] == null) return; const s = W.segments[i]; w.fence[i] = Math.min(fenceMax(w, s), w.fence[i] + EP.clamp(+a[3] || 14, 0, 30)); }
     else if (type === 'fuel') { const i = a[2]; if (w.fuel[i] == null) return; w.fuel[i] = Math.min(100, w.fuel[i] + FUEL_PER_CAN); pushFx(w, 'pour', W.GENS[i][0], W.GENS[i][1]); }
-    else if (type === 'lever') { if (!w.lever && !w.fuel.some((f) => f > 0)) { pushFx(w, 'nofuel', 9, 18); return; } w.lever = w.lever ? 0 : 1; pushFx(w, w.lever ? 'genon' : 'genoff', 0.4, 15.4); }
+    else if (type === 'lever') { if (EP.rb && EP.rb.blackout(w)) { pushGrant(w, peer, 'scene_rbpower'); pushFx(w, 'rbleverdead', 0.4, 15.4); return; } if (!w.lever && !w.fuel.some((f) => f > 0)) { pushFx(w, 'nofuel', 9, 18); return; } w.lever = w.lever ? 0 : 1; pushFx(w, w.lever ? 'genon' : 'genoff', 0.4, 15.4); }
     else if (type === 'breaker') {
       const i = a[2]; if (w.br[i] == null) return; const bit = 1 << i;
       if (!(w.bo & bit)) { w.bo |= bit; pushFx(w, 'bopen', -5 + i * 1.6, 19.5); }
@@ -433,9 +445,10 @@
       if (a[3] === 'power') { if (!powered(w)) return; w.radio[i] = w.radio[i] ? 0 : 1; if (!w.radio[i]) w.lock[i] = 0; }
       else if (a[3] === 'lock') { if (powered(w) && w.radio[i] && Math.abs((+a[4] || 0) - w.freq[i]) < 0.6) { w.lock[i] = 1; pushFx(w, online(w) ? 'online' : 'lock' + i, -2, 16.5); } }
     } else if (type === 'cash') { if (!(w.cash > 0)) return; const c = w.cash; w.money += c; w.cash = 0; pushFx(w, 'cashin:' + c, -24.7, 4.4);
+    } else if (type === 'dogcmd') { const r = EP.monsters.petCommand(w, peer, allPlayers()); if (r) pushFx(w, r + ':' + peer, 0, 0);
     } else if (type === 'shutter') { w.shutter = w.shutter ? 0 : 1; pushFx(w, w.shutter ? 'shutdown' : 'shutup', -26.2, 0); }
     else if (type === 'hire') {
-      if (w.guards.length >= maxGuards(w)) { pushGrant(w, peer, 'maxguards'); return; }
+      if (hiredCount(w) >= maxGuards(w)) { pushGrant(w, peer, 'maxguards'); return; }
       if (!hireGuard(w)) { pushGrant(w, peer, 'nofunds'); return; }
       pushFx(w, 'hired', 16.2, 16.5);
     } else if (type === 'qhire') {
@@ -477,7 +490,7 @@
     } else if (type === 'bag') {
       const b = (w.bodies || []).find((q) => q.id === a[2]); if (!b) return;
       if (b.pu) { pushGrant(w, peer, 'purplebag'); return; }
-      const fill = +a[3] || 0, need = b.k === 0 ? 1 : 0.5;
+      const fill = +a[3] || 0, need = BAG_ONE; // a bag holds three of anything: bodies or cubes
       if (fill + need > 1.001) { pushGrant(w, peer, 'bagfull'); return; }
       w.bodies = w.bodies.filter((q) => q !== b); pushGrant(w, peer, 'bagged:' + b.k); pushFx(w, 'bagged', b.x, b.z);
     } else if (type === 'carry') {
@@ -530,14 +543,14 @@
       s: w.seed, d: w.day, p: PH.indexOf(w.ph), t: Math.round(w.t * 10) / 10, c: Math.round(w.clock), vi: w.vi, vs: w.vs, vx: Math.round(w.vx * 10), vz: Math.round(w.vz * 10), vo: w.vo, vc: w.vcount,
       dec: w.dec, cor: w.cor, mk: w.mk, m: w.money, w: w.warn, st: w.st, f: (w.fence || []).map((x) => Math.round(x)), dr: w.doors,
       fu: w.fuel.map((x) => Math.round(x * 10) / 10), lv: w.lever, sf: w.shift, br: w.br, bo: w.bo, ra: w.radio, lk: w.lock, fq: w.freq, sh: w.shutter, ca: w.cash || 0, dk: DESK_KEYS.map((k) => w.desk[k]), vsc: w.vscan == null ? -1 : w.vscan, cd: w.cacheDay,
-      gu: w.guards.map((g) => [g.id, Math.round(g.x * 10), Math.round(g.z * 10), Math.round((g.ry || 0) * 100), Math.max(0, Math.round(g.hp)), g.moving ? 1 : 0, g.aim ? 1 : 0]),
-      pt: w.pets.map((d) => [d.id, d.owner, Math.round(d.x * 10), Math.round(d.z * 10), Math.round((d.ry || 0) * 100), Math.max(0, Math.round(d.hp)), d.moving ? 1 : 0, d.mode || 0, d.col]),
-      mo: EP.monsters.pack(mons), h: w.hits, fx: w.fx, gr: w.grants, n: w.nid, u: w.upg, pen: w.pen.map((q) => q.i), nl: w.nightLen, r: w.retry, te: w.todayEarn, tm: w.todayMist, nk: w.nightKills, wg: w.wage || 0, ig: w.igT > 0 ? Math.ceil(IG_GRACE - w.igT) : undefined, or: w.overReason || '', en: w.endless ? 1 : 0, e: w.e || 0, ck: w.checks,
+      gu: w.guards.map((g) => [g.id, Math.round(g.x * 10), Math.round(g.z * 10), Math.round((g.ry || 0) * 100), Math.max(0, Math.round(g.hp)), g.moving ? 1 : 0, (g.aim ? 1 : 0) + (g.base ? 2 : 0)]),
+      pt: w.pets.map((d) => [d.id, d.owner, Math.round(d.x * 10), Math.round(d.z * 10), Math.round((d.ry || 0) * 100), Math.max(0, Math.round(d.hp)), d.moving || 0, (d.mode ? 1 : 0) | ((d.bt || 0) << 1) | (d.stay ? 16 : 0), d.col]),
+      mo: EP.monsters.pack(mons), h: w.hits, fx: w.fx, gr: w.grants, n: w.nid, u: w.upg, pen: w.pen.map((q) => q.i), nl: w.nightLen, r: w.retry, te: w.todayEarn, tm: w.todayMist, nk: w.nightKills, wg: w.wage || 0, ig: w.igT > 0 ? Math.ceil(IG_GRACE - w.igT) : undefined, et: w.endT > 0 ? Math.ceil(CHECK_GRACE - w.endT) : undefined, or: w.overReason || '', en: w.endless ? 1 : 0, e: w.e || 0, ck: w.checks,
       lw: w.lv ? [w.lv.i, w.lv.vo, Math.round(w.lv.x * 10), Math.round(w.lv.z * 10)] : 0,
       dr2: EP.director.pack(w),
       sg: (w.sg || []).map((g) => [g.id, Math.round(g.x * 10), Math.round(g.z * 10), Math.round((g.ry || 0) * 100), Math.max(0, Math.round(g.hp)), g.moving ? 1 : 0, g.aim ? 1 : 0, g.slot]),
       /* bodies: id as a step from the previous id (mostly 1), facing to a quarter radian: keeps the presence small */
-      bd: (w.bodies || []).reduce((arr, b, i, all) => { arr.push(i ? b.id - all[i - 1].id : b.id, (b.pu ? 32 : 0) + b.k * 16 + b.t, Math.round(b.x * 4), Math.round(b.z * 4), Math.round(b.ry * 4) % 25); return arr; }, []),
+      bd: (w.bodies || []).reduce((arr, b, i, all) => { arr.push(i ? b.id - all[i - 1].id : b.id, ((b.pv || 0) << 6) + (b.pu ? 32 : 0) + b.k * 16 + b.t, Math.round(b.x * 4), Math.round(b.z * 4), Math.round(b.ry * 4) % 25); return arr; }, []),
       it: (w.items || []).reduce((arr, q) => { const b = floorBase(q.y); arr.push(q.id, Math.round(q.f * 2) + 4 * b + 16 * q.t + 512 * (q.n || 0) + 51200 * EP.clamp(Math.round((q.y - FLOORS[b]) / 0.02), 0, 63), Math.round(q.x * 10), Math.round(q.z * 10)); return arr; }, []),
       sl: w.stolen || 0
     };
@@ -547,17 +560,17 @@
       seed: k.s, day: k.d, ph: PH[k.p] || 'brief', t: k.t, clock: k.c, vi: k.vi, vs: k.vs, vx: k.vx / 10, vz: k.vz / 10, vo: k.vo, vcount: k.vc,
       dec: k.dec || '', cor: k.cor || '', mk: k.mk || [], money: k.m, warn: k.w, st: k.st || [0, 0, 0, 0, 0, 0, 0], fence: k.f || [], doors: k.dr || 0,
       fuel: k.fu || [0, 0, 0], lever: k.lv || 0, shift: k.sf || 0, br: k.br || [0, 0, 0, 0, 0], bo: k.bo || 0, radio: k.ra || [0, 0], lock: k.lk || [0, 0], freq: k.fq || [98, 98], cash: k.ca || 0, shutter: k.sh || 0, desk: Array.isArray(k.dk) ? DESK_KEYS.reduce((o, key, i) => { o[key] = k.dk[i]; return o; }, {}) : (k.dk || freshDesk(null)), vscan: k.vsc == null ? -1 : k.vsc, cacheDay: k.cd || 0,
-      guards: (k.gu || []).map((g) => ({ id: g[0], x: g[1] / 10, z: g[2] / 10, ry: g[3] / 100, hp: g[4], moving: g[5], aim: g[6] })),
-      pets: (k.pt || []).map((d) => ({ id: d[0], owner: d[1], x: d[2] / 10, z: d[3] / 10, ry: d[4] / 100, hp: d[5], moving: d[6], mode: d[7], col: d[8] })),
+      guards: (k.gu || []).map((g) => ({ id: g[0], x: g[1] / 10, z: g[2] / 10, ry: g[3] / 100, hp: g[4], moving: g[5], aim: g[6] & 1, base: (g[6] & 2) ? 1 : 0 })),
+      pets: (k.pt || []).map((d) => ({ id: d[0], owner: d[1], x: d[2] / 10, z: d[3] / 10, ry: d[4] / 100, hp: d[5], moving: d[6], mode: d[7] & 1, bt: (d[7] >> 1) & 7, stay: (d[7] & 16) ? 1 : 0, col: d[8] })),
       monsters: EP.monsters.unpack(k.mo), hits: k.h || [], fx: k.fx || [], grants: k.gr || [], nid: k.n || 1, upg: k.u || [0, 0], pen: (k.pen || []).map((i) => ({ i })), nightLen: k.nl || 120, retry: k.r || 0,
-      e: k.e || 0, todayEarn: k.te || 0, todayMist: k.tm || 0, nightKills: k.nk || 0, wage: k.wg || 0, overReason: k.or || '', igLeft: k.ig || 0, endless: !!k.en, checks: k.ck || 0,
+      e: k.e || 0, todayEarn: k.te || 0, todayMist: k.tm || 0, nightKills: k.nk || 0, wage: k.wg || 0, overReason: k.or || '', igLeft: k.ig || 0, endLeft: k.et || 0, endless: !!k.en, checks: k.ck || 0,
       lv: k.lw ? { i: k.lw[0], vo: k.lw[1], x: k.lw[2] / 10, z: k.lw[3] / 10, path: [], t: 0 } : null, vpath: [], spawnQ: []
     };
     EP.director.unpack(k.dr2 || {}, o);
     o.sg = (k.sg || []).map((g) => { const slot = g[7] || 0, P2 = EP.worldExtra.SGUARD_POSTS; return Object.assign({ id: g[0], x: g[1] / 10, z: g[2] / 10, ry: g[3] / 100, hp: g[4], moving: g[5], aim: g[6], slot, armor: 1, cd: 1 }, slot < 2 ? { station: 1, post: P2[slot], face: Math.PI } : { qz: 1 }); });
     o.items = []; const itp = k.it || []; for (let i = 0; i + 3 < itp.length; i += 4) { const v = itp[i + 1], r = v % 51200; o.items.push({ id: itp[i], t: (r >> 4) & 31, n: r >> 9, f: (r & 3) / 2, x: itp[i + 2] / 10, z: itp[i + 3] / 10, y: (FLOORS[(r >> 2) & 3] || 0) + Math.floor(v / 51200) * 0.02, ry: itp[i] * 2.39 }); }
     o.iid = o.items.reduce((a, q) => Math.max(a, q.id + 1), 1); o.stolen = k.sl || 0;
-    o.bodies = []; const bd = k.bd || []; let bid = 0; for (let i = 0; i + 4 < bd.length; i += 5) { bid = i ? bid + bd[i] : bd[i]; o.bodies.push({ id: bid, k: (bd[i + 1] >> 4) & 1, pu: (bd[i + 1] >> 5) & 1, t: bd[i + 1] & 15, x: bd[i + 2] / 4, z: bd[i + 3] / 4, ry: bd[i + 4] / 4 }); }
+    o.bodies = []; const bd = k.bd || []; let bid = 0; for (let i = 0; i + 4 < bd.length; i += 5) { bid = i ? bid + bd[i] : bd[i]; o.bodies.push({ id: bid, k: (bd[i + 1] >> 4) & 1, pu: (bd[i + 1] >> 5) & 1, pv: (bd[i + 1] >> 6) & 3, t: bd[i + 1] & 15, x: bd[i + 2] / 4, z: bd[i + 3] / 4, ry: bd[i + 4] / 4 }); }
     if (!o.upg || o.upg.length < 6) o.upg = (o.upg || []).concat([0, 0, 0, 0, 0, 0]).slice(0, 6);
     return o;
   }
@@ -571,11 +584,11 @@
     world.gid = world.guards.reduce((a, g) => Math.max(a, g.id + 1), 1); world.pid = world.pets.reduce((a, d) => Math.max(a, d.id + 1), 1);
     EP.monsters.setNextId(world.monsters.reduce((a, m) => Math.max(a, m.id + 1), 1) + 1000);
     world.nid = snap.nid + 500;
-    if (world.vs === 'walk') world.vpath = [[-28.4, -3], [-27.1, 0]];
+    if (world.vs === 'walk') world.vpath = QPATH.filter((p) => p[1] > world.vz + 0.05).map((p) => p.slice());
     if (world.lv) world.lv.path = world.lv.vo === 'P' ? [[-30.5, 34]] : [];
     // guards lose their orders when the host changes: whoever was being escorted waits for a player
     world.esc.forEach((e) => { if (e.st !== 'follow') e.st = 'player'; });
-    if (world.ph === 'night') { const def = EP.days.get(world.day); world.spawnQ = []; const remain = Math.max(0, def.night.count - world.monsters.length); for (let i = 0; i < remain / 2; i++) world.spawnQ.push([world.t + 5 + i * 6, 'mutant', 'out']); }
+    if (world.ph === 'evening' || world.ph === 'night') world.ph = 'dawn';
     adoptIgnore = true; for (const k in lastSeen) delete lastSeen[k];
   }
   function isHost() { return mode !== 'coop' || EP.net.isHost(); }
@@ -619,10 +632,45 @@
   }
   function startDrawAnim(peer, sym) {
     if (!W.markers[sym]) return;
-    if (deskFx.draw) scene.remove(deskFx.draw.m);
-    const m = W.markers[sym].clone(); m.visible = true; const from = peerHand(peer); m.position.copy(from); scene.add(m);
-    deskFx.draw = { t: 0, len: 1.6, m, from, sym, peer, lift: 0 };
-    EP.world.paintFolder(null, 0); setTimeout(() => EP.audio.scribble(1.2), 200); // the ink follows the tip: 0.2 s in, 1.2 s of strokes, then lift off
+    if (deskFx.draw) endDrawAnim(deskFx.draw);
+    /* the marker comes out of the cup in a gloved hand, the cap comes off, the tip goes down on the cover and draws the
+       symbol stroke by stroke (the ink follows the tip), then lifts away. Your view leans in and zooms on the cover
+       while you draw, so it is plain what is being written. */
+    const m = new THREE.Group(), mk = W.markers[sym].clone(); mk.visible = true; mk.position.set(0, 0, 0); mk.rotation.set(0, 0, 0); m.add(mk); m.scale.setScalar(1.35);
+    const glove = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.85 }); // a full black hand (Julian)
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.08), glove); palm.position.set(0.035, 0.05, 0); m.add(palm);
+    for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.05), glove); f.position.set(0.012, 0.035 + k * 0.016, 0.03); m.add(f); }
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.04, 0.018), glove); thumb.position.set(-0.01, 0.05, -0.02); m.add(thumb);
+    const cuffM = new THREE.MeshStandardMaterial({ color: 0xa8221a, roughness: 0.8 });
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.05, 8), cuffM); cuff.rotation.z = Math.PI / 2 - 0.5; cuff.position.set(0.085, 0.085, 0); m.add(cuff);
+    const from = peerHand(peer); m.position.copy(from); scene.add(m);
+    /* the drawing is done by that guard's own arm: an upper arm and a forearm run from their shoulder to the glove on the
+       marker (the remote guard's own right arm is hidden meanwhile), so everyone at the post sees who draws what */
+    const coat = new THREE.MeshStandardMaterial({ color: 0x3b3c3e, roughness: 0.95 }); // a dark grey sleeve, red at the cuff (Julian)
+    const seg = (r0, r1) => { const geo = new THREE.CylinderGeometry(r1, r0, 1, 8); geo.translate(0, 0.5, 0); const s = new THREE.Mesh(geo, coat); s.frustumCulled = false; scene.add(s); return s; };
+    const arm = { up: seg(0.058, 0.05), fore: seg(0.05, 0.042), elbow: new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), coat) }; scene.add(arm.elbow);
+    const ra = peer !== myPeer && mode === 'coop' ? remote.get(peer) : null; if (ra) ra.g.userData.arms[1].sh.visible = false;
+    deskFx.draw = { t: 0, len: 2.75, m, from, sym, peer, lift: 0, arm, ra };
+    EP.world.paintFolder(null, 0); setTimeout(() => EP.audio.scribble(1.8), 420); EP.audio.click(900, 0.05, 0.01); // the cap pops off
+    if (peer === myPeer) EP.fx.subtitle({ g: 'Drawing a GREEN tick on the case file: PASS', y: 'Drawing a YELLOW triangle on the case file: QUARANTINE', r: 'Drawing a RED cross on the case file: KILL' }[sym] || '', 2.6);
+  }
+  function endDrawAnim(da) {
+    scene.remove(da.m); if (da.arm) { scene.remove(da.arm.up); scene.remove(da.arm.fore); scene.remove(da.arm.elbow); }
+    if (da.ra) da.ra.g.userData.arms[1].sh.visible = true;
+    if (deskFx.draw === da) deskFx.draw = null;
+  }
+  const _sh = new THREE.Vector3(), _wr = new THREE.Vector3(), _el = new THREE.Vector3(), _ax = new THREE.Vector3(), _bd = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  function placeSeg(mesh, a, b) { _ax.subVectors(b, a); const len = _ax.length() || 0.001; mesh.position.copy(a); mesh.scale.set(1, len, 1); mesh.quaternion.setFromUnitVectors(_up, _ax.multiplyScalar(1 / len)); }
+  // two-bone arm from the shoulder to the wrist, the elbow bending down and out
+  function poseDrawArm(da) {
+    if (!da.arm) return;
+    if (da.peer === myPeer || mode !== 'coop') { W.camera.getWorldPosition(_sh); const yaw = P.yaw; _sh.x += Math.cos(yaw) * 0.24 - Math.sin(yaw) * 0.02; _sh.z += -Math.sin(yaw) * 0.24 - Math.cos(yaw) * 0.02; _sh.y -= 0.3; }
+    else if (da.ra) da.ra.g.userData.arms[1].sh.getWorldPosition(_sh); else return;
+    da.m.updateMatrixWorld(); _wr.set(0.11, 0.1, 0); da.m.localToWorld(_wr);
+    const d = _sh.distanceTo(_wr), L = Math.max(0.3, d / 2 + 0.01), a = d / 2, h = Math.sqrt(Math.max(0, L * L - a * a));
+    _ax.subVectors(_wr, _sh).normalize(); _bd.set(0, -1, 0).addScaledVector(_ax, _ax.y); if (_bd.lengthSq() < 1e-4) _bd.set(1, 0, 0); _bd.normalize();
+    _el.copy(_sh).addScaledVector(_ax, a).addScaledVector(_bd, h);
+    placeSeg(da.arm.up, _sh, _el); placeSeg(da.arm.fore, _el, _wr); da.arm.elbow.position.copy(_el);
   }
   const _fp = new THREE.Vector3();
   function folderPoint(u, v, lift) { // a point on the case-file cover, from canvas coordinates
@@ -648,13 +696,22 @@
     if (da) {
       da.t += dt; const t = da.t;
       let pos, tilt = 0.35;
-      if (t < 0.2) { const [u, v] = symPoint(da.sym, 0); pos = folderPoint(u, v, 0.09).lerp(da.from, 1 - EP.smooth(t / 0.2)); }
-      else if (t < 1.4) { const p = (t - 0.2) / 1.2, [u, v] = symPoint(da.sym, p); EP.world.paintFolder(da.sym, p); pos = folderPoint(u, v, 0.083 + Math.abs(Math.sin(p * 40)) * 0.002); tilt = 0.35 + Math.sin(p * 30) * 0.05; }
-      else { const [u, v] = symPoint(da.sym, 1); pos = folderPoint(u, v, 0.09 + (t - 1.4) * 0.6); }
-      da.m.position.copy(pos); da.m.rotation.set(0, 0, tilt);
-      if (da.peer === myPeer && P.locked && t < 1.4) { W.camera.getWorldPosition(_hv); const dx = pos.x - _hv.x, dz = pos.z - _hv.z, want = -Math.atan2(_hv.y - pos.y, Math.hypot(dx, dz)); P.pitch = EP.damp(P.pitch, Math.max(want, -1.2), 3, dt); }
-      if (t >= 1.4 && !da.done) { da.done = 1; EP.world.paintFolder(da.sym, 1); EP.audio.click(1800, 0.05, 0.006); }
-      if (t >= da.len) { scene.remove(da.m); deskFx.draw = null; }
+      const T0 = 0.42, T1 = 2.22; // reach, then 1.8 s of strokes, then lift away
+      if (t < T0) { const [u, v] = symPoint(da.sym, 0); pos = folderPoint(u, v, 0.1).lerp(da.from, 1 - EP.smooth(t / T0)); tilt = 0.35 + (1 - t / T0) * 0.4; }
+      else if (t < T1) { const p = (t - T0) / (T1 - T0), [u, v] = symPoint(da.sym, p); EP.world.paintFolder(da.sym, p); pos = folderPoint(u, v, 0.083 + Math.abs(Math.sin(p * 46)) * 0.003); tilt = 0.35 + Math.sin(p * 30) * 0.07; }
+      else { const [u, v] = symPoint(da.sym, 1); pos = folderPoint(u, v, 0.09 + (t - T1) * 0.55); tilt = 0.35 - (t - T1) * 0.6; }
+      da.m.position.copy(pos); da.m.rotation.set(0, F.rotation.y, tilt);
+      // my own drawing: step up to the desk so the marker is within arm's reach
+      if (da.peer === myPeer && t < T0 + 0.2) { const hx = P.x - pos.x, hz = P.z - pos.z, hd = Math.hypot(hx, hz); if (hd > 0.85 && hd < 2.6) { const k = Math.min(1, dt * 6); P.x += (pos.x + hx / hd * 0.8 - P.x) * k; P.z += (pos.z + hz / hd * 0.8 - P.z) * k; } }
+      poseDrawArm(da);
+      // my own drawing: the view turns to the tip, leans down to it and zooms in
+      if (da.peer === myPeer) {
+        W.camera.getWorldPosition(_hv); const dx = pos.x - _hv.x, dz = pos.z - _hv.z, want = -Math.atan2(_hv.y - pos.y, Math.hypot(dx, dz));
+        if (t < T1 + 0.2) { P.pitch = EP.damp(P.pitch, Math.max(want, -1.3), 5, dt); P.yaw = EP.angLerp(P.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 5)); P.zoomFov = 40; }
+        else P.zoomFov = 0;
+      }
+      if (t >= T1 && !da.done) { da.done = 1; EP.world.paintFolder(da.sym, 1); EP.audio.click(1800, 0.05, 0.006); setTimeout(() => EP.audio.click(1100, 0.05, 0.01), 160); } // the cap clicks back on
+      if (t >= da.len) { endDrawAnim(da); if (da.peer === myPeer) P.zoomFov = 0; }
     }
   }
   function deskPlace(mesh, target, ry, dt) {
@@ -669,18 +726,29 @@
     if (S.doors !== lastDoors) { DOOR_IDS.forEach((id, i) => W.setDoor(id, !!(S.doors & (1 << i)), lastDoors === -1)); lastDoors = S.doors; }
     const def = EP.days.get(S.day) || EP.days.get(1), env = W.env;
     let night = 0;
-    if (S.ph === 'evening') night = EP.clamp(S.t / 80, 0, 1) * 0.85; else if (S.ph === 'night') night = 1; else if (S.ph === 'dawn') night = 0.35; else if (S.ph === 'over') night = 0.9; else if (S.ph === 'brief') night = 0.15;
+    if (S.ph === 'dawn') night = 1; else if (S.ph === 'over') night = 0.9; else if (S.ph === 'brief') night = 0.15;
     env.night = EP.damp(env.night, night, 1.2, dt); env.power = lit(S);
-    env.rain = def.weather.rain || 0; env.storm = !!def.weather.storm && (S.ph === 'night' || S.ph === 'evening');
-    env.fog = (def.weather.fog || 0.045) + (S.ph === 'night' ? 0.012 : 0); env.floodBoost = S.upg[0] ? 1.7 : 1;
-    // from day 3 the fog rolls in off the forest during the morning and stays
-    if (EP.fogRoll) { env.fog += EP.fogRoll.extra(S); EP.fogRoll.update(S, dt); }
-    if (EP.forest) env.fog += EP.forest.fogExtra(P.x, P.z);
+    /* days 1 and 2 are clear and still: no rain, no fog, you can see to the mountains. From day 3 the fog comes in
+       every morning and is a little thicker every day, until on day 11 you can barely see across the base. On the
+       Humvee expeditions the air is clear */
+    const expd = !!(EP.veh && EP.veh.onMission && EP.veh.onMission(S));
+    env.rain = S.day <= 2 || expd ? 0 : def.weather.rain || 0; env.storm = !!def.weather.storm && S.ph === 'dawn' && !expd; env.clock = S.ph === 'day' ? S.clock || 480 : S.ph === 'brief' ? 470 : 1140;
+    env.floodBoost = S.upg[0] ? 1.7 : 1;
+    if (EP.sky) {
+      const full = EP.sky.dayFog(S.day), k = EP.fogRoll ? EP.fogRoll.ramp(S) : 1, morning = Math.max(EP.sky.CLEAR, S.day > 3 ? EP.sky.dayFog(S.day - 1) * 0.55 : 0.004);
+      env.fog = expd ? EP.sky.CLEAR : S.day <= 2 ? EP.sky.CLEAR : EP.lerp(morning, full, k);
+      if (EP.fogRoll) EP.fogRoll.update(S, dt, expd);
+      if (EP.forest && S.day >= 3 && !expd) env.fog += EP.forest.fogExtra(P.x, P.z) * EP.clamp((S.day - 2) / 6, 0.2, 1);
+    } else {
+      env.fog = (def.weather.fog || 0.045) + (S.ph === 'night' ? 0.012 : 0);
+      if (EP.fogRoll) { env.fog += EP.fogRoll.extra(S); EP.fogRoll.update(S, dt); }
+      if (EP.forest) env.fog += EP.forest.fogExtra(P.x, P.z);
+    }
     W.shutterDown = !!S.shutter;
     // a fence or gate torn open: the sirens wail and the poles light up across the base
     if (S.fence) { if (prevFence && S.ph === 'night' || prevFence && S.ph === 'day') { const hit = W.segments.some((sg) => sg.kind !== 'window' && S.fence[sg.i] <= 0 && prevFence[sg.i] > 0); if (hit) { if ((S.monsters || []).filter((m) => m.st !== 2 && Math.hypot(m.x, m.z) < 70).length > 5) EP.audio.siren(12); D_fear(); EP.fx.toast('BREACH! The fence is down: the changed are inside the wire!', 'bad', 4000); } } prevFence = S.fence.slice(); }
     const genD = EP.dist2(P.x, P.z, 9, 18);
-    EP.audio.setAmbience({ wind: 0.6 + env.night * 0.4, rain: env.rain, drone: S.ph === 'night' ? 1 : S.ph === 'evening' ? 0.5 : 0.25, droneCut: S.ph === 'night' ? 320 : 160, gen: env.power ? EP.clamp(1 - genD / 24, 0, 1) : 0, buzz: env.power && env.night > 0.5 ? 1 : 0 });
+    EP.audio.setAmbience({ wind: 0.6 + env.night * 0.4, rain: env.rain, drone: S.ph === 'dawn' ? 0.5 : 0.25, droneCut: 160, gen: env.power ? EP.clamp(1 - genD / 24, 0, 1) : 0, buzz: env.power && env.night > 0.5 ? 1 : 0 });
     const run = S.fuel.findIndex((q) => q > 0);
     W.gens.forEach((g, i) => { const f = S.fuel[i] || 0; g.gauge.scale.x = Math.max(0.01, f / 100); g.gauge.position.x = -0.3 - 0.24 * (1 - f / 100); g.lamp.material.emissive.setHex(env.power && run === i ? 0x3aff3a : f > 0 ? 0xd9b42a : 0xff2a1a); g.g.position.y = env.power && run === i ? Math.sin(performance.now() / 30) * 0.004 : 0; });
     W.lever.rotation.z = EP.damp(W.lever.rotation.z, S.lever ? 0.9 : -0.9, 10, dt);
@@ -707,6 +775,7 @@
     if (D.k2 === 'd') deskPlace(I.nb2, SL.nb2, -0.05, dt); else I.nb2.visible = false;
     if (I.nb3) { if (D.k3 === 'd') deskPlace(I.nb3, SL.nb3, 0.08, dt); else I.nb3.visible = false; I.nb3.userData.pages.scale.y = Math.max(0.05, (D.n3 || 0) / NB_SHEETS); }
     I.nb1.userData.pages.scale.y = Math.max(0.05, D.n1 / NB_SHEETS); I.nb2.userData.pages.scale.y = Math.max(0.05, D.n2 / NB_SHEETS);
+    /* an empty pad is just the brown board */ I.nb1.userData.pages.visible = D.n1 > 0; I.nb2.userData.pages.visible = D.n2 > 0; if (I.nb3) I.nb3.userData.pages.visible = (D.n3 || 0) > 0;
     EP.desk.setPages(0, D.n1); EP.desk.setPages(1, D.n2); EP.desk.setPages(2, D.n3 || 0);
     vitalsMonitor(dt);
     // documents inside the folder are hidden in it; only the cover (with the drawn symbol) shows
@@ -716,9 +785,9 @@
     ['g', 'y', 'r'].forEach((k) => { const m = W.markers[k]; if (D['m' + k] === 'd') deskPlace(m, m.userData.home, 0, dt); else m.visible = false; });
     if (D.sym !== lastSym) { if (!(D.sym && (myDrew || deskFx.draw))) EP.desk.drawSymbol(D.sym || null, false); lastSym = D.sym; myDrew = false; }
     if (W.atm) { const n = Math.min(8, Math.ceil((S.cash || 0) / PAY)); W.atm.notes.forEach((m, i) => { m.visible = i < n; }); W.atm.lamp.material.emissive.setHex(S.cash > 0 ? 0x3aff3a : 0x1a3a1a); }
-    W.tools.hammer.visible = toolFree('hammer'); W.tools.baton.visible = toolFree('baton'); if (W.deskMask) W.deskMask.visible = !hasMask();
+    W.tools.hammer.visible = toolFree('hammer'); W.tools.baton.visible = toolFree('baton'); if (W.deskMask) W.deskMask.visible = maskAvail();
     if (holding(S, myPeer) === 'f2') EP.desk.showHands(held, null, { id: false, paper: false, s1: false, s2: false, s3: false, c1: 0, c2: 0, c3: 0, sym: '', needVis: S.day >= 2, needVit: S.day >= 3 }); else
-    EP.desk.showHands(held, S.vs === 'window' ? vis(S.vi) : null, { id: D.i === 'f', paper: D.p === 'f', s1: D.s1 === 'f', s2: D.s2 === 'f', s3: D.s3 === 'f', c1: D.c1, c2: D.c2, c3: D.c3 || 0, sym: D.sym, needVis: S.day >= 2, needVit: S.day >= 3 });
+    EP.desk.showHands(held, S.vs === 'window' ? vis(S.vi) : null, { id: D.i === 'f', paper: D.p === 'f', s1: D.s1 === 'f', s2: D.s2 === 'f', s3: D.s3 === 'f', m1: D.m1, m2: D.m2, m3: D.m3, c1: D.c1, c2: D.c2, c3: D.c3 || 0, sym: D.sym, needVis: S.day >= 2, needVit: S.day >= 3 });
     // citizens
     const showVis = S.ph === 'day' && (S.vs === 'walk' || S.vs === 'window');
     visModel = syncCitizen(visModel, showVis ? S.vi : -1, S.vx, S.vz, S.vs === 'window', false, dt);
@@ -726,7 +795,7 @@
     const nextIdx = S.vs === 'walk' || S.vs === 'window' ? S.vi + 1 : S.vi;
     const wantQ = S.ph === 'day' ? Math.max(0, Math.min(2, S.vcount - nextIdx)) : 0;
     const qKey = S.day + ':' + nextIdx + ':' + wantQ + ':' + S.seed;
-    if (G._qKey !== qKey) { G._qKey = qKey; queueModels.forEach((m) => scene.remove(m)); queueModels = []; for (let k = 0; k < wantQ; k++) { const m = EP.visitors.build(vis(nextIdx + k)); m.position.set(-28.8 + (k % 2) * 0.3, 0, -11.5 - k * 1.7); scene.add(m); queueModels.push(m); } }
+    if (G._qKey !== qKey) { G._qKey = qKey; queueModels.forEach((m) => scene.remove(m)); queueModels = []; for (let k = 0; k < wantQ; k++) { const m = EP.visitors.build(vis(nextIdx + k)); m.position.set(-33.9 + (k % 2) * 0.3, 0, -13.5 - k * 1.7); scene.add(m); queueModels.push(m); } }
     queueModels.forEach((m) => EP.visitors.animate(m, dt, 'idle'));
     EP.director.apply(S, dt);
     [G.shopkeeper, G.shopkeeper2, G.kennelKeeper].forEach((k) => { if (k && EP.dist2(P.x, P.z, k.position.x, k.position.z) < 25) EP.human.animate(k, dt, { moving: 0 }); });
@@ -747,14 +816,14 @@
       if (!v) { v = { m: guardModel(), x: g.x, z: g.z, ry: g.ry }; scene.add(v.m); guardViews.set(g.id, v); }
       v.x = EP.damp(v.x, g.x, 10, dt); v.z = EP.damp(v.z, g.z, 10, dt); v.ry = EP.angLerp(v.ry, g.ry, Math.min(1, dt * 10));
       v.m.position.set(v.x, 0, v.z); v.m.rotation.y = v.ry; v.m.userData.beam.visible = env.night > 0.5;
-      EP.human.animate(v.m, dt, { moving: g.moving ? 0.6 : 0, aim: !!g.aim });
+      EP.human.animate(v.m, dt, { moving: g.moving ? 0.6 : 0, aim: !!g.aim, grab: g.moving ? grabFor(S, v) : null });
     });
     // the block station's two guards
     const sseen = new Set();
     (S.sg || []).forEach((g) => {
       sseen.add(g.id);
       let v = sguardViews.get(g.id);
-      if (!v) { v = { m: guardModel(), x: g.x, z: g.z, ry: g.ry }; EP.human.setGear(v.m, { mask: true, armor: true }); scene.add(v.m); sguardViews.set(g.id, v); }
+      if (!v) { v = { m: guardModel(), x: g.x, z: g.z, ry: g.ry }; EP.human.setGear(v.m, { mask: true, armor: false }); /* as in the picture: tunic, straps and bag, no vest */ scene.add(v.m); sguardViews.set(g.id, v); }
       v.x = EP.damp(v.x, g.x, 10, dt); v.z = EP.damp(v.z, g.z, 10, dt); v.ry = EP.angLerp(v.ry, g.ry, Math.min(1, dt * 10));
       v.m.position.set(v.x, 0, v.z); v.m.rotation.y = v.ry; v.m.userData.beam.visible = false;
       if (EP.dist2(P.x, P.z, v.x, v.z) < 40) EP.human.animate(v.m, dt, { moving: g.moving ? 0.6 : 0, aim: !!g.aim });
@@ -774,7 +843,8 @@
       if (!v) { v = { m: EP.monsters.dogModel(d.col, true), x: d.x, z: d.z, ry: d.ry }; scene.add(v.m); dogViews.set(d.id, v); }
       v.x = EP.damp(v.x, d.x, 10, dt); v.z = EP.damp(v.z, d.z, 10, dt); v.ry = EP.angLerp(v.ry, d.ry, Math.min(1, dt * 10));
       v.m.position.set(v.x, 0, v.z); v.m.rotation.y = v.ry;
-      EP.monsters.animateDog(v.m, dt, !!d.moving, d.mode === 1);
+      if (v.bt == null) v.bt = d.bt || 0; if ((d.bt || 0) !== v.bt) { v.bt = d.bt || 0; v.m.userData.lunge = 1; } // a new bite: lunge
+      EP.monsters.animateDog(v.m, dt, d.moving === 1 || d.moving === 2 ? d.moving : 0, d.mode === 1, d.moving === 3);
     });
     // a dog that dies flips onto its back in one motion and lies there a while
     for (const [id, v] of dogViews) if (!dseen.has(id)) { dogViews.delete(id); dogCorpses.push({ m: v.m, t: 0 }); }
@@ -786,11 +856,30 @@
     syncBodies(); syncItems();
     tracers.forEach((t) => { if (t.t > 0) { t.t -= dt; t.l.material.opacity = Math.max(0, t.t / 0.08) * 0.8; } });
     EP.monsters.syncViews(S.monsters || [], scene, dt, W.camera.position, P.flash, P.camDir(), W.lightningKick || 0);
-    for (const h of S.hits || []) { if (h[0] > lastHit) { lastHit = h[0]; if (h[1] === myPeer) P.damage(h[2], h[3]); } }
+    for (const h of S.hits || []) { if (h[0] > lastHit) { lastHit = h[0]; if (h[1] === myPeer) { P.damage(h[2], h[3]); if (EP.rb && (h[3] === 'spsmash' || h[3] === 'splunge')) EP.rb.knock(P); } } }
     for (const g of S.grants || []) { if (g[0] > lastGrant) { lastGrant = g[0]; if (g[1] === myPeer) grant(g[2]); } }
     for (const f of S.fx || []) { if (f[0] > lastFx) { lastFx = f[0]; playFx(f[1], f[2] / 10, f[3] / 10); } }
     if (S.retry !== lastRetry) { if (lastRetry >= 0) onRetry(); lastRetry = S.retry; }
     if (S.ph + S.day !== lastPh) { onPhase(S.ph); lastPh = S.ph + S.day; }
+  }
+  /* your dogs, above the health bar: name, health, what each is doing, and the H command */
+  let dogHudKey = '';
+  function renderDogHud() {
+    const el = $('dogHud'); if (!el || !S) return;
+    const mine = (S.pets || []).filter((d) => d.owner === myPeer);
+    const away = !!(P.veh || (EP.veh && EP.veh.onMission && EP.veh.onMission(S)));
+    const rows = mine.map((d, i) => { const st = away ? ['away', 'Waiting at the kennel'] : d.mode === 1 ? ['atk', 'Attacking'] : d.stay ? ['stay', 'Staying'] : d.moving === 3 ? ['', 'Sitting at heel'] : EP.dist2(d.x, d.z, P.x, P.z) > 6 ? ['', 'Catching up'] : ['', 'At heel'];
+      return [i, st[0], st[1], Math.max(0, Math.min(100, Math.round(d.hp / DOG_HP * 100)))]; });
+    const key = JSON.stringify(rows); if (key === dogHudKey) return; dogHudKey = key;
+    el.textContent = '';
+    rows.forEach(([i, cls, txt, pct]) => {
+      const r = document.createElement('div'); r.className = 'dg ' + cls;
+      const n = document.createElement('div'); n.className = 'dn'; n.textContent = 'DOG ' + (i + 1);
+      const t = document.createElement('div'); t.className = 'ds'; t.textContent = txt;
+      const b = document.createElement('div'); b.className = 'dt'; const f = document.createElement('i'); f.style.width = pct + '%'; f.style.background = pct > 50 ? '#9bbf5a' : pct > 25 ? '#d9b23a' : '#d9473a'; b.appendChild(f);
+      r.appendChild(n); r.appendChild(t); r.appendChild(b); el.appendChild(r);
+    });
+    if (rows.length) { const h = document.createElement('div'); h.className = 'dh'; h.textContent = 'H: ' + (mine.some((d) => d.stay) ? 'call your dogs to heel' : 'tell your dogs to stay'); el.appendChild(h); }
   }
   // bodies and black cubes on the ground, each with its own E prompt
   function syncBodies() {
@@ -800,10 +889,10 @@
       if (bodyViews.has(b.id)) continue;
       const type = EP.monsters.BY_I[b.t] || 'mutant';
       /* a red-cut body keeps the cut, red eyes and tentacles it had alive: they are part of the corpse model */
-      const m = b.k === 0 ? EP.monsters.corpse(type, b.id * 7, !!b.pu) : EP.monsters.cube();
+      const m = b.k === 0 ? EP.monsters.corpse(type, b.id * 7, !!b.pu, b.pv || 0) : EP.monsters.cube();
       m.position.set(b.x, 0, b.z); m.rotation.y = b.k === 0 ? b.ry : b.id * 0.7; scene.add(m);
       const it = { id: 'body:' + b.id, x: b.x, y: b.k === 0 ? 0.35 : 0.15, z: b.z, r: 2.6, hit: b.k === 0 ? [0.8, 0.45] : [0.28, 0.25], body: b,
-        label: () => (b.pu && b.k === 0 ? (myHeld() ? 'A red-cut body: free your hands to lift it' : 'Lift the red-cut body (it goes to the research lab)') : bag == null ? (b.k === 0 ? 'A body. Get a trash bag from the bin in the booth.' : 'A black cube. Get a trash bag from the bin in the booth.') : bag + (b.k === 0 ? 1 : 0.5) > 1.001 ? 'The bag is full: take it to the dumpster' : b.k === 0 ? 'Put the body in the bag (fills it)' : 'Put the black cube in the bag (half a bag)'),
+        label: () => (b.pu && b.k === 0 ? (myHeld() ? 'A red-cut body: free your hands to lift it' : 'Lift the red-cut body (it goes to the research lab)') : bag == null ? (b.k === 0 ? 'A body. Get a trash bag from the bin in the booth.' : 'A black cube. Get a trash bag from the bin in the booth.') : bag + BAG_ONE > 1.001 ? 'The bag is full: take it to the dumpster' : (b.k === 0 ? 'Put the body in the bag' : 'Put the black cube in the bag') + ' (' + Math.round(bag * 3) + ' of 3 in it)'),
         use: () => { if (b.pu && b.k === 0) { if (!myHeld()) { P.reach('grab'); act('carry', b.id); } return; } if (bag == null) EP.fx.toast('You need a trash bag: there is a bin of them in the booth.', 'warn', 2400); } };
       W.interact.push(it);
       bodyViews.set(b.id, { m, it });
@@ -832,6 +921,7 @@
   function playFx(type, x, z) {
     if (EP.director.fx(type, x, z, S)) return;
     if (type.indexOf('bye:') === 0) { const v = vis(+type.slice(4)); const m = leaverModel || visModel; sayCitizen(v, v.bye, m, x, z); return; }
+    if (type.indexOf('dogstay:') === 0 || type.indexOf('dogheel:') === 0) { if (type.slice(8) === String(myPeer)) { EP.audio.click(1700, 0.12, 0.02); setTimeout(() => EP.audio.click(2200, 0.1, 0.02), 140); EP.fx.toast(type.indexOf('dogstay') === 0 ? 'Stay! Your dogs hold where they are (H to call them back).' : 'Heel! Your dogs come back to your side.', 'good', 2200); } return; }
     if (type === 'ok') { EP.audio.bell(); EP.fx.toast('Correct — +' + PAY + ' coins', 'good', 1600); }
     else if (type === 'bad') { EP.audio.click(150, 0.2, 0.2); EP.fx.toast('Wrong symbol — fine deducted', 'bad'); }
     else if (type.indexOf('cite:') === 0) { EP.audio.siren(2); EP.fx.toast(type.slice(5), 'bad', 4200); }
@@ -840,22 +930,22 @@
     else if (type === 'glassfix') { EP.audio.nail(x, z); EP.audio.thud(x, z, 0.4); EP.fx.toast('New glass in the window. −10 coins.', 'good', 2000); }
     else if (type === 'bfloor') { EP.audio.thud(x, z, 0.9); EP.fx.toast('The barracks has a second floor: outside stairs on its east side, two more guard bunks.', 'good', 4000); }
     else if (type === 'swarmcome') { EP.audio.sting(); EP.audio.growl(x, z, 40, 1.4, 1.8); EP.fx.toast('Something big is coming out of the trees, and it is not alone.', 'bad', 5000); }
-    else if (type === 'megacome') { EP.audio.sting(); EP.audio.siren(7); EP.audio.growl(x, z, 16, 1.6, 2.6); EP.fx.radio('Post 9, Post 9: something enormous on the move toward your quarantine block. Defend the cells.'); EP.fx.toast('The mega mutant is coming for the quarantine block! Every citizen it carries off costs ' + STOLEN_FINE + ' coins. Bring your dogs.', 'bad', 6500); }
+    else if (type === 'megacome') { EP.audio.sting(); EP.audio.siren(7); EP.audio.shout(x, z, 1.8, 72, 1.6); EP.fx.radio('Post 9, Post 9: something enormous on the move toward your quarantine block. Defend the cells.'); EP.fx.toast('The mega mutant is coming for the quarantine block! Every citizen it carries off costs ' + STOLEN_FINE + ' coins. Bring your dogs.', 'bad', 6500); }
     else if (type === 'megafence') { EP.audio.clang(x, z); if (EP.dist2(P.x, P.z, x, z) < 20) P.shake = Math.max(P.shake || 0, 0.12); }
     else if (type === 'megawall') { EP.audio.thud(x, z, 1.2); EP.audio.explosion(x, z); if (EP.dist2(P.x, P.z, x, z) < 26) P.shake = Math.max(P.shake || 0, 0.35); }
     else if (type === 'linger') EP.fx.toast('It is not leaving. It paces outside the shutter: go out through the lane gate and kill it.', 'bad', 5000);
-    else if (type === 'megaretreat') { EP.audio.growl(x, z, 16, 1.6, 3); EP.fx.toast('The mega mutant has taken enough. It turns and crashes back into the forest. It will be back.', 'warn', 4200); }
+    else if (type === 'megaretreat') { EP.audio.shout(x, z, 1.7, 70, 1.8); EP.fx.toast('The mega mutant has taken enough. It turns and crashes back into the forest. It will be back.', 'warn', 4200); }
     else if (type === 'megaslam') { EP.audio.thud(x, z, 1.2); if (EP.dist2(P.x, P.z, x, z) < 12) P.shake = Math.max(P.shake || 0, 0.3); }
-    else if (type === 'megagrab') { EP.audio.scream(x, z, 1.2); EP.audio.growl(x, z, 18, 1.4, 1.8); EP.fx.toast('It has torn a citizen out of their cell! Kill it before it reaches the trees.', 'bad', 4500); }
+    else if (type === 'megagrab') { EP.audio.shout(x, z, 1.8, 80, 1.2); EP.fx.toast('It has torn a citizen out of their cell! Kill it before it reaches the trees.', 'bad', 4500); }
     else if (type === 'megaleave') EP.fx.toast('The mega mutant has nothing left to take. It lumbers back into the forest.', 'warn', 3500);
     else if (type === 'stolen') { EP.audio.sting(); EP.fx.toast('A quarantined citizen was carried into the forest: −' + STOLEN_FINE + ' coins.', 'bad', 4000); }
     else if (type === 'rescued') { EP.audio.bell(); EP.fx.toast('The mega mutant dropped its captive. They crawl back into their cell.', 'good', 3500); }
-    else if (type === 'kill:mega') { EP.audio.explosion(x, z); EP.audio.growl(x, z, 14, 1.6, 2.4); P.shake = Math.max(P.shake || 0, 0.4); EP.fx.toast('The mega mutant is down!', 'good', 3500); }
+    else if (type === 'kill:mega') { EP.audio.explosion(x, z); EP.audio.shout(x, z, 1.8, 60, 2.0); P.shake = Math.max(P.shake || 0, 0.4); EP.fx.toast('The mega mutant is down!', 'good', 3500); }
     else if (type.indexOf('putdown:') === 0) { if (+type.slice(8) >= 2) EP.audio.metal(x, z, 0.12); else EP.audio.thud(x, z, 0.25); }
-    else if (type === 'barr2') { EP.audio.thud(x, z, 0.9); EP.fx.toast('Barracks B is built north of the booth: room for eight guards.', 'good', 4000); }
+    else if (type === 'barr2') { EP.audio.thud(x, z, 0.9); EP.fx.toast('Barracks B is built north of the booth: room for six hired guards.', 'good', 4000); }
     else if (type === 'behemoth') { EP.audio.sting(); EP.audio.siren(6); EP.fx.radio(EP.story.SPEAKER.boss); EP.fx.toast('The Behemoth is coming. It kills a guard with one blow and lunges: keep moving!', 'bad', 6000); }
     else if (type.indexOf('breach:') === 0) { if (+type.slice(7) > 5) EP.audio.siren(8); EP.audio.sting(); EP.fx.toast(type.slice(7) + ' mutants are coming for the fence!', 'bad', 4000); EP.fx.radio('Post 9: movement at the wire. ' + type.slice(7) + ' contacts.'); }
-    else if (type.indexOf('gshot:') === 0) { const p = type.split(':'); EP.audio.rifleShot(x, z); tracer(x, z, +p[1] / 10, +p[2] / 10); muzzleAt(x, z, +p[1] / 10, +p[2] / 10); }
+    else if (type.indexOf('gshot:') === 0) { const p = type.split(':'); EP.audio.rifleShot(x, z); tracer(x, z, +p[1] / 10, +p[2] / 10); if (!guardFire(x, z)) muzzleAt(x, z, +p[1] / 10, +p[2] / 10); }
     else if (type === 'gdead') { EP.fx.toast('A guard is down.', 'bad'); EP.audio.scream(x, z, 0.5); EP.audio.thud(x, z, 0.7); }
     else if (type === 'hired') { EP.fx.toast('A guard reports for duty.', 'good'); EP.audio.door(x, z, true); }
     else if (type === 'carry') { EP.audio.thud(x, z, 0.5); EP.audio.bagRustle && EP.audio.bagRustle(x, z); }
@@ -875,6 +965,8 @@
     else if (type === 'shutdown') { EP.audio.slide(); EP.audio.clang(x, z); }
     else if (type === 'shutup') EP.audio.slide();
     else if (type === 'drawer') { W.drawer.userData.t = 1.2; EP.audio.slide(); }
+    else if (type === 'clipbuy') { if (W.clipDrawer) W.clipDrawer.userData.t = 1.2; EP.audio.slide(); EP.audio.buy && EP.audio.buy(); }
+    else if (type === 'clipbin') { EP.audio.metal && EP.audio.metal(W.binPos ? W.binPos[0] : null, W.binPos ? W.binPos[2] : null, 0.5); }
     else if (type === 'buzz') { EP.audio.buzz(x, z); W.buzzer.t = 0.4; W.barriers.north.target = 1; }
     else if (type === 'buzzpress') { W.buzzer.t = 0.3; EP.audio.click(1200, 0.12, 0.02); }
     else if (type === 'shifton') { EP.audio.bigSwitch(true); EP.fx.toast('Shift started. The lamp is green: press the buzzer to call a citizen.', 'good', 3500); }
@@ -913,13 +1005,13 @@
     else if (type.indexOf('kill:') === 0) EP.audio.growl(x, z, 60, 0.4, 0.6);
   }
   function grant(item) {
-    const msg = { scene_d10: 'Not now: the mega mutant and the damage come first.', nofunds: 'Not enough coins in the fund.', maxguards: 'Every guard bunk is taken (' + (S ? maxGuards(S) : 4) + '). The upgrade tablet in the block builds more barracks.', maxqguards: 'The block living quarters sleep three guards. All three are on duty.', maxpets: 'Two dogs per guard is enough.', incomplete: 'The folder needs the passport, entry paper, ' + (S && S.day >= 3 ? 'all three signed sheets' : S && S.day >= 2 ? 'both signed sheets' : 'the signed sheet') + ' and a symbol before it goes to the citizen.', nobody: 'Nobody is at the window.', shutterdown: 'Raise the shutter before handing anything through.', cacheempty: 'The cache is empty until tomorrow.', nopower: 'No power. Start the generators in the radio tower first.', cellfull: 'All five cells are full (25). Choose another verdict.', blockoff: 'The quarantine block has no power, so no cell will lock. Start its generator, flip its two breakers and turn on its radio.', qnofuel: 'The block generator has no fuel. Work the fuel pump beside it.', qfull: 'The block generator is full.', qnogen: 'The block generator is not running. Pull its lever first (west side of the block).', qnobreakers: 'Flip both breakers in the power room first.', bagfull: 'That will not fit: the bag is full. Take it to the dumpster.', scene_rules: 'Wait: the lieutenant is changing the conditions sheet.', scene_scene: 'The lieutenant needs you first. Check the task list.', scene_winatk: 'Not now: something is attacking the window!', scene_cull: 'Not now: the block is full. The four most infected first.', scene_breach: 'Not now: they are inside the base! Kill them first.', scene_town: 'Not now: Kamenka first. Kill the large ones and seal all six spots.', scene_chase: 'Not now: get everyone back inside the wire first!', scene_power: 'No power, no window: follow the blood to Lesnoy-3 and bring the light back first.', scene_turned: 'Not now: the quarantined have turned. Deal with the block first.', gridnot: 'The substation is locked. Command has not sent you there yet.', rcnot: 'The switches are dead. Command has not sent you here yet.', scene_relay: 'The road stays closed until the Lesnoy-3 radio complex has power: throw its five switches.', gridgatefirst: 'Open the substation gate first (lever outside).', valvesfirst: 'Open all three turbine valves first.', maxguards8: 'Eight guards is all both barracks can feed.', noshift: 'Your shift has not started. Throw the shift lever by the booth door.', offline: 'The checkpoint is offline: flip the breakers and tune both radios first.', busy: 'A citizen is already on the way or at the window.', nomore: 'Nobody else is waiting today.', notday: 'No citizens outside the day shift.' }[item];
+    const msg = { scene_w11: 'Not now: the base is under attack, or the bodies still need bagging.', scene_d10: 'Not now: the mega mutant and the damage come first.', nofunds: 'Not enough coins in the fund.', maxguards: 'Every guard bunk is taken (' + (S ? maxGuards(S) : 4) + '). The upgrade tablet in the block builds more barracks.', maxqguards: 'The block living quarters sleep three guards. All three are on duty.', maxpets: 'Two dogs per guard is enough.', incomplete: 'The folder needs the passport, entry paper, ' + (S && S.day >= 3 ? 'all three signed sheets' : S && S.day >= 2 ? 'both signed sheets' : 'the signed sheet') + ' and a symbol before it goes to the citizen.', nobody: 'Nobody is at the window.', shutterdown: 'Raise the shutter before handing anything through.', cacheempty: 'The cache is empty until tomorrow.', nopower: 'No power. Start the generators in the radio tower first.', cellfull: 'All five cells are full (25). Choose another verdict.', blockoff: 'The quarantine block has no power, so no cell will lock. Start its generator, flip its two breakers and turn on its radio.', qnofuel: 'The block generator has no fuel. Work the fuel pump beside it.', qfull: 'The block generator is full.', qnogen: 'The block generator is not running. Pull its lever first (west side of the block).', qnobreakers: 'Flip both breakers in the power room first.', bagfull: 'That will not fit: the bag is full. Take it to the dumpster.', scene_rules: 'Wait: the lieutenant is changing the conditions sheet.', scene_scene: 'The lieutenant needs you first. Check the task list.', scene_winatk: 'Not now: something is attacking the window!', scene_cull: 'Not now: the block is full. The four most infected first.', scene_breach: 'Not now: they are inside the base! Kill them first.', scene_town: 'Not now: Kamenka first. Kill the large ones and seal all six spots.', scene_chase: 'Not now: get everyone back inside the wire first!', scene_power: 'No power, no window: follow the blood to Lesnoy-3 and bring the light back first.', scene_turned: 'Not now: the quarantined have turned. Deal with the block first.', scene_rbpower: 'The line is dead: nothing in the post will hold power. Go to the radio base and throw all five large breakers.', gridnot: 'The substation is locked. Command has not sent you there yet.', rcnot: 'The switches are dead. Command has not sent you here yet.', scene_relay: 'The road stays closed until the Lesnoy-3 radio complex has power: throw its five switches.', gridgatefirst: 'Open the substation gate first (lever outside).', valvesfirst: 'Open all three turbine valves first.', maxguards8: 'Eight guards is all both barracks can feed.', noshift: 'Your shift has not started. Throw the shift lever by the booth door.', offline: 'The checkpoint is offline: flip the breakers and tune both radios first.', busy: 'A citizen is already on the way or at the window.', nomore: 'Nobody else is waiting today.', notday: 'No citizens outside the day shift.' }[item];
     if (msg) { EP.fx.toast(msg, 'warn', item === 'blockoff' ? 5000 : 3200); return; }
     if (item === 'purplebag') { bagPending = 0; EP.fx.toast('The red cut on its chest means this body goes to the research lab, not the dumpster.', 'warn', 2800); return; }
     const lm = EP.lab && EP.lab.grantMsg(item); if (lm) { EP.fx.toast(lm, 'warn', 2800); return; }
     const tm = EP.town && EP.town.grantMsg(item); if (tm) { EP.fx.toast(tm, 'warn', 2800); return; }
     const cm = EP.cull && EP.cull.grantMsg(item); if (cm) { EP.fx.toast(cm, 'warn', 2800); return; }
-    if (item.indexOf('bagged:') === 0) { bagPending = 0; if (bag != null) { bag = Math.min(1, bag + (item === 'bagged:0' ? 1 : 0.5)); P.bagFill = bag; P.showSlot(); P.renderHotbar(); EP.fx.toast(bag >= 1 ? 'The bag is full. Tie it off and take it to the dumpster.' : 'Half full. Room for another cube.', '', 1800); } return; }
+    if (item.indexOf('bagged:') === 0) { bagPending = 0; if (bag != null) { bag = Math.min(1, bag + BAG_ONE); if (bag > 0.99) bag = 1; P.bagFill = bag; P.showSlot(); P.renderHotbar(); { const n = Math.round(bag * 3); EP.fx.toast(n >= 3 ? 'The bag is full (3 of 3). Tie it off and take it to the dumpster.' : n + ' of 3 in the bag. Room for ' + (3 - n) + ' more.', '', 1800); } } return; }
     if (item === 'bagfull') bagPending = 0;
     if (item.indexOf('item:') === 0) {
       itemPending = 0;
@@ -930,7 +1022,7 @@
       else { bag = (+f || 0) / 2; P.held = 'bag'; P.bagFill = bag; EP.audio.bagRustle && EP.audio.bagRustle(); }
       P.showSlot(); P.renderHotbar(); return;
     }
-    if (item === 'gpistol') { P.inv.ammo.pistol += 16; giveOrDrop('pistol', 1, { mag: 8 }); EP.audio.metal(null, null, 0.3); EP.fx.toast('A Makarov, loaded, and two spare clips. Somebody dropped it running.', 'good', 3500); P.renderHotbar(); P.showSlot(); return; }
+    if (item === 'gpistol') { P.inv.ammo.pistol += 32; giveOrDrop('pistol', 1, { mag: 8 }); EP.audio.metal(null, null, 0.3); EP.fx.toast('A Makarov, loaded, and four spare clips: forty rounds. Somebody dropped it running.', 'good', 3500); P.renderHotbar(); P.showSlot(); return; }
     const it = SHOP.find((s) => s.id === item); if (!it) return;
     const g = it.give, inv = P.inv;
     if (g) {
@@ -1083,6 +1175,7 @@
     if (inB(F, 0.4) || inB(X.HALL, 0.4) || inB(X.ZONE, 0.4)) return false;
     if (x > -30.4 && x < -25.6 && z > -10.7 && z < 6.8) return false; // the fenced check lane in front of the window
     if (EP.lab && EP.lab.indoor(x, z)) return false; // the research lab is sealed
+    if (EP.rb && EP.rb.inside(x, z)) return false; // so is the radio base
     return true;
   }
   const air = { acc: 0, warnT: 0, out: false };
@@ -1104,6 +1197,9 @@
     setTimeout(() => EP.fx.radio('Sector Command: the air beyond the wire is poison. Take a gas mask from the mask desk in the booth before you step outside.'), 9000);
   }
   function hasMask() { return !!(P.inv.gear && P.inv.gear.mask); }
+  /* each player gets one gas mask, from the desk, on day 1, and that is all (Julian). Remembered per game on this machine */
+  function maskTaken() { return !!(S && EP.store.get('mask1.' + S.seed, 0)); }
+  function maskAvail() { return !!(S && S.day === 1 && !maskTaken() && !hasMask() && P.inv.bar.indexOf('mask') < 0); }
   function D_fear() { if (EP.director.cellFear) EP.director.cellFear(S); }
   function presenceEq() {
     const wk = bag != null ? 'bag' : P.weaponKind();
@@ -1146,9 +1242,7 @@
       if (S.day === 2) EP.fx.radio('Sector Command: from today, also fill the visual notebook for every citizen.');
       if (S.day === 3) EP.fx.radio('Sector Command: a heart monitor and a vitals notebook are on your desk. Scan every citizen and fill all three notebooks.');
       relock();
-    } else if (ph === 'evening') { if (EP.tutorial.active) EP.tutorial.stop(); showSummary('evening'); EP.fx.radio('Night is coming. Mend the wire, fuel the generators, close the gates.'); }
-    else if (ph === 'night') { EP.audio.sting(); if ((def.night.count || 0) + (def.night.qz || 0) > 5 || def.night.boss) EP.audio.siren(8); EP.fx.toast('Night ' + S.day + ' — three night duties are posted (red lamps). Do them all and dawn comes sooner.', 'bad', 4500); if (P.y < -3) { teleport(W.BUNKER_TOP, 0); EP.fx.toast('The siren drives everyone out of the bunker. The hatch locks until dawn.', 'bad', 4000); } relock(); }
-    else if (ph === 'dawn') { if (P.dead) P.respawn(W.SPAWN.x, W.SPAWN.z); showSummary('dawn'); }
+    } else if (ph === 'dawn') { if (EP.tutorial.active) EP.tutorial.stop(); if (P.dead) P.respawn(W.SPAWN.x, W.SPAWN.z); if (EP.veh && EP.veh.forceOut) EP.veh.forceOut(); P.clearKeys && P.clearKeys(); showSummary('dawn'); }
     else if (ph === 'over') showOver();
     else if (ph === 'win') showSummary('win');
   }
@@ -1163,41 +1257,40 @@
     const nr = $('nRules'); nr.textContent = '';
     const h = document.createElement('h4'); h.textContent = 'Today at Post 9'; nr.appendChild(h);
     const ul = document.createElement('ul');
-    ['Citizens expected: ' + S.vcount + '.', 'Valid reasons for entry: ' + EP.days.validReasons(S.seed, S.day).join(', ') + '.', S.day >= 3 ? 'Fill all three notebooks: papers, body exam and vitals (scan with the heart monitor).' : S.day >= 2 ? 'Fill both notebooks: papers and body exam (UV lamp for veins once you have it).' : 'Fill the papers notebook for every citizen.', EP.days.bandsText(S.day >= 3 ? 3 : 1) + '.', EP.days.raidDay(S.day) ? 'A pack of six will attack during the shift.' : EP.days.mailDay(S.day) ? 'Mail arrives this morning: sort the parcels.' : 'Quarantined citizens are walked to the quarantine block.', 'Tonight: ' + nightHint(def)]
+    ['Citizens expected: ' + S.vcount + '.', 'Valid reasons for entry: ' + EP.days.validReasons(S.seed, S.day).join(', ') + '.', S.day >= 3 ? 'Fill all three notebooks: papers, body exam and vitals (scan with the heart monitor).' : S.day >= 2 ? 'Fill both notebooks: papers and body exam (UV lamp for veins once you have it).' : 'Fill the papers notebook for every citizen.', EP.days.bandsText() + '.', EP.days.raidDay(S.day) ? 'A pack of six will attack during the shift.' : EP.days.mailDay(S.day) ? 'Mail arrives this morning: sort the parcels.' : 'Quarantined citizens are walked to the quarantine block.', 'Three daily checks are posted at the red lamps: do them before the shift ends (each one missed costs 10 coins).', endHint()]
       .forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
     nr.appendChild(ul);
     $('tutRow').classList.toggle('hidden', S.day !== 1); $('bBriefSkip').classList.toggle('hidden', S.day !== 1);
     $('bBriefGo').disabled = false; $('briefReady').textContent = '';
     $('brief').classList.remove('hidden');
   }
-  function nightHint(def) {
-    if (!def.night.count && !def.night.boss) return 'quiet. Nothing has come out of the forest yet: do your night duties and sleep.'; const t = Object.keys(def.night.types).map((k) => EP.monsters.TYPES[k].name.toLowerCase() + 's'); return t.join(', ') + (def.night.boss ? ', and something much bigger.' : '.') + (S && megaNight(S.day) ? ' The mega mutant will come for the quarantine block: defend the cells.' : '') + (def.night.swarm ? ' A brute leading a brood of small mutants.' : ''); }
+  function endHint() {
+    if (megaDay(S)) return 'When the last citizen is through, the mega mutant comes for the quarantine block: defend the cells until it is dead or gone.';
+    return 'When the shift is over everyone goes down to the bunker and sleeps through the night.';
+  }
   function showSummary(kind) {
     P.unlock();
     const b = $('sBody'); b.textContent = '';
     const tbl = document.createElement('table');
     const row = (k, v, cls) => { const tr = document.createElement('tr'); const a = document.createElement('td'); a.textContent = k; const c = document.createElement('td'); c.textContent = v; if (cls) c.className = cls; tr.appendChild(a); tr.appendChild(c); tbl.appendChild(tr); };
-    if (kind === 'evening') {
+    if (kind === 'dawn') {
       $('sTitle').textContent = 'End of shift · Day ' + S.day;
+      { const last0 = S.day >= EP.days.LAST && !S.endless; if (!last0) { const st = document.createElement('div'); st.className = 'reportStamp'; st.textContent = 'REPORT TO BUNKER'; b.appendChild(st); } }
       for (let i = 0; i < S.dec.length; i++) {
         const v = vis(i), ok = S.cor[i] === '1', mk = S.mk[i] || [0, v.total];
         const verb = { P: 'Passed (green)', Q: 'Quarantined (yellow)', K: 'Killed (red)' }[S.dec[i]];
-        row(v.name + ' — ' + verb + (mk[0] >= 0 ? ' · you checked ' + mk[0] : ''), ok ? 'correct' : 'wrong: truly ' + v.total + ' checks', ok ? 'ok' : 'bad');
+        row(v.name + ' — ' + verb + (mk[0] >= 0 ? ' · you counted ' + mk[0] + ' pt' : ''), ok ? 'correct' : 'wrong: truly ' + v.total + ' points', ok ? 'ok' : 'bad');
       }
       if (S.vcount - S.dec.length > 0) row('Turned away at closing', (S.vcount - S.dec.length) + ' × −5', 'bad');
       row('Earned today', (S.todayEarn >= 0 ? '+' : '') + S.todayEarn + ' coins', S.todayEarn >= 0 ? 'ok' : 'bad');
-      row('Post fund', S.money + ' coins'); row('Official warnings', S.warn + ' / 3', S.warn ? 'bad' : '');
-      const note = document.createElement('p'); note.textContent = 'Night falls soon. Mend the wire with the hammer, keep the generators fuelled, hire guards or buy a dog, and close the gates.';
-      b.appendChild(tbl); b.appendChild(note); $('bSumGo').textContent = 'Prepare for the night'; $('sumReady').textContent = '';
-    } else if (kind === 'dawn') {
-      $('sTitle').textContent = 'Dawn · Night ' + S.day + ' survived';
-      row('Changed killed', String(S.nightKills));
-      const fence = W.segments.reduce((a, s, i) => a + (S.fence[i] || 0) / fenceMax(S, s), 0) / W.segments.length;
-      row('Fence integrity', Math.round(fence * 100) + '%', fence < 0.5 ? 'bad' : ''); row('Guards alive', S.guards.length + ' / 4'); row('Dogs alive', String(S.pets.length));
-      row('Wage from the Commission', '+' + S.wage + ' coins', 'ok'); row('Post fund', S.money + ' coins');
+      row('Changed killed today', String(S.nightKills || 0));
+      const fence = W.segments.reduce((a, s, i) => a + EP.clamp((S.fence[i] != null ? S.fence[i] : s.hp) / fenceMax(S, s), 0, 1), 0) / W.segments.length;
+      row('Fence integrity', Math.round(fence * 100) + '%', fence < 0.5 ? 'bad' : ''); row('Guards alive', S.guards.length + ' (' + S.guards.filter((g) => g.base).length + ' of the post\'s own, ' + S.guards.filter((g) => !g.base).length + ' / ' + maxGuards(S) + ' hired)'); row('Dogs alive', String(S.pets.length));
+      row('Wage from the Commission', '+' + S.wage + ' coins', 'ok'); row('Post fund', S.money + ' coins'); row('Official warnings', S.warn + ' / 3', S.warn ? 'bad' : '');
       b.appendChild(tbl);
-      if (!(S.day >= EP.days.LAST && !S.endless)) { const note = document.createElement('p'); note.textContent = 'Go down into the bunker (hatch house by the bunker mound) and sleep in a bunk. The next day starts when every guard is asleep.'; b.appendChild(note); }
-      $('bSumGo').textContent = S.day >= EP.days.LAST && !S.endless ? 'See what the convoy brings' : 'Go to the bunker';
+      const last = S.day >= EP.days.LAST && !S.endless;
+      const note = document.createElement('p'); note.textContent = last ? 'The convoy is due at first light.' : 'The shift is over. Report to the bunker and sleep through the night; day ' + (S.day + 1) + ' starts ' + (mode === 'coop' ? 'when every guard is asleep.' : 'when you wake.'); b.appendChild(note);
+      $('bSumGo').textContent = last ? 'See what the convoy brings' : 'Report to the bunker'; $('sumReady').textContent = '';
     } else if (kind === 'win') {
       $('sTitle').textContent = 'The convoy made it through';
       const p = document.createElement('p'); p.textContent = 'Post 9 held for ten days and ten nights. The last trucks roll south past your barrier at dawn. Nobody comes to relieve you.'; b.appendChild(p);
@@ -1219,7 +1312,7 @@
     $('shopSub').textContent = { locker: 'Gear is issued at once. Paid from the post fund.', upgrade: 'Works orders are carried out at once. Paid from the post fund.', shop2: 'Prices rise a little every day.', kennel: 'The kennel master hands the dog over at the desk. It follows the guard who bought it.' }[shopCat] || 'The shopkeeper takes coins from the post fund. Prices rise a little every day.';
     $('shopMoney').textContent = String(S ? S.money : 0);
     const list = $('shopList'); list.textContent = '';
-    SHOP.filter((it) => it.cat === shopCat).forEach((it) => {
+    SHOP.filter((it) => it.cat === shopCat && it.id !== 'mask').forEach((it) => {
       const row = document.createElement('div'); row.className = 'item';
       const a = document.createElement('div'); const b = document.createElement('b'); b.textContent = it.name; const sm = document.createElement('small'); sm.textContent = it.desc; a.appendChild(b); a.appendChild(sm);
       const cost = price(S, it), UI = { flood: 0, fence: 1, barr2: 2, glass: 3, fuel: 4, bfloor: 5 };
@@ -1245,13 +1338,15 @@
   function showRulebook() {
     const b = $('bookBody'); b.textContent = '';
     const h = document.createElement('h4'); h.textContent = 'Conditions'; b.appendChild(h);
-    const p = document.createElement('p'); p.textContent = EP.days.bandsText(S && S.rules === 2 ? 3 : 1) + '. Count every box checked on both notebook sheets.'; b.appendChild(p);
+    const p = document.createElement('p'); p.textContent = EP.days.bandsText() + '.'; b.appendChild(p);
     const h1 = document.createElement('h4'); h1.textContent = 'Procedure'; b.appendChild(h1);
     const ol = document.createElement('ol'); EP.days.RULES.forEach((r) => { const li = document.createElement('li'); li.textContent = r; ol.appendChild(li); }); b.appendChild(ol);
     const h2 = document.createElement('h4'); h2.textContent = 'Papers notebook'; b.appendChild(h2);
     const ul = document.createElement('ul'); EP.days.CRIT.forEach((c, i) => { const li = document.createElement('li'); li.textContent = (i + 1) + '. ' + c.label + ' — ' + c.help; ul.appendChild(li); }); b.appendChild(ul);
-    const h3 = document.createElement('h4'); h3.textContent = 'Body exam notebook (from day 2)'; b.appendChild(h3);
-    const ul2 = document.createElement('ul'); EP.days.VIS.forEach((c, i) => { const li = document.createElement('li'); li.textContent = (i + 1) + '. ' + c.label + ' — ' + c.help; ul2.appendChild(li); }); b.appendChild(ul2);
+    const h3 = document.createElement('h4'); h3.textContent = 'Body exam notebook (from day 2) · +2 points a box'; b.appendChild(h3);
+    const ul2 = document.createElement('ul'); EP.days.VIS.forEach((c, i) => { const li = document.createElement('li'); li.textContent = (i + 1) + '. ' + c.label + ' (+2) — ' + c.help; ul2.appendChild(li); }); b.appendChild(ul2);
+    const h4 = document.createElement('h4'); h4.textContent = 'Vitals notebook (from day 3) · +2 points a box'; b.appendChild(h4);
+    const ul3 = document.createElement('ul'); EP.days.VIT.forEach((c, i) => { const li = document.createElement('li'); li.textContent = (i + 1) + '. ' + c.label + ' (+2) — ' + c.help; ul3.appendChild(li); }); b.appendChild(ul3);
     $('rulebook').classList.remove('hidden'); $('pause').classList.add('hidden'); P.unlock(); P.clearKeys && P.clearKeys();
   }
   function renderTab() {
@@ -1268,11 +1363,23 @@
   // ====================== OTHER GUARDS ======================
   // hired guards: grey greatcoats with red trim and brass buttons, ushankas, GP-5 gas masks, rifles
   function guardModel() {
-    return EP.human.build({ coat: 0x5e605a, pants: 0x44463f, trim: 0xb0241a, buttons: 0xd8b030, hat: 'ushanka', hatColor: 0x6a6c64, furColor: 0x5a5650, mask: true, gloves: true, weapon: 'rifle', name: 'Guard', tagColor: '#9be08f' });
+    return EP.human.build({ coat: 0x5f6340, pants: 0x50543a, trim: 0xc42a1c, buttons: 0xc8a030, hat: 'ssh68', hatColor: 0x55603a, mask: true, maskStyle: 'gp5', kit: 'soviet', gloves: false, skin: 0xd6a486, weapon: 'rifle', name: 'Guard', tagColor: '#9be08f', glb: 'guard' });
   }
   // other players: the same uniform without the mask unless they bought one; armour shows when worn
   function playerModel(name) {
-    return EP.human.build({ coat: 0x565850, pants: 0x3c3e36, trim: 0xa8221a, buttons: 0xd4af37, hat: 'ushanka', gloves: true, stubble: true, name: name || 'Guard', tagColor: '#e6dfc4' });
+    return EP.human.build({ coat: 0x565850, pants: 0x3c3e36, trim: 0xa8221a, buttons: 0xd4af37, hat: 'ushanka', gloves: true, stubble: true, maskStyle: 'hood', name: name || 'Guard', tagColor: '#e6dfc4', glb: 'player' });
+  }
+  // the guard who fired: flash at the muzzle and the rifle's kick on the 3D model (Julian)
+  function guardFire(x, z) {
+    if (!EP.m3d) return false; let best = null, bd = 2.5;
+    [guardViews, sguardViews].forEach((M2) => { for (const [, v] of M2) { const d = EP.dist2(v.x, v.z, x, z); if (d < bd) { bd = d; best = v; } } });
+    return best ? EP.m3d.fire(best.m) : false;
+  }
+  // a held prisoner's right arm, for the guard walking them in (Julian: they grab them and walk them through)
+  function grabFor(S, v) {
+    let e = null, bd = 1.3; (S.esc || []).forEach((q) => { if (q.st !== 'walk') return; const d = EP.dist2(q.x, q.z, v.x, v.z); if (d < bd) { bd = d; e = q; } });
+    if (!e) return null; const m = EP.director.modelOf && EP.director.modelOf(e.day, e.i), px = m ? m.position.x : e.x, pz = m ? m.position.z : e.z, ry = m ? m.rotation.y : e.ry;
+    return new THREE.Vector3(px - Math.cos(ry) * 0.2, 1.22, pz + Math.sin(ry) * 0.2);
   }
   // a short flash at a guard's muzzle
   const flashes = [];
@@ -1308,7 +1415,7 @@
       EP.human.animate(a.g, dt, { dead: !!pr.dead, moving: Math.min(1, a.spd / 3), crouch: eq[3] ? 1 : 0, aim: !!eq[5], pitch: +pos[4] || 0, reach: a.reachT > 0 ? a.reachT / 0.8 : 0, work: +eq[6] || 0 });
       a.g.userData.beam.visible = !!pr.fl && !pr.dead;
       a.hp = Math.round(+pr.hp || 0); a.dead = !!pr.dead; a.room = a.y < -3 ? 'bunker' : W.roomOf(a.x, a.z);
-      if (pr.sh && pr.sh[0] !== a.shot) { a.shot = pr.sh[0]; EP.audio.shot(String(pr.sh[1] || 'pistol'), a.x, a.z); }
+      if (pr.sh && pr.sh[0] !== a.shot) { a.shot = pr.sh[0]; EP.audio.shot(String(pr.sh[1] || 'pistol'), a.x, a.z); if (EP.m3d) EP.m3d.fire(a.g); }
     }
     for (const [peer, a] of remote) if (!seen.has(peer)) { scene.remove(a.g); remote.delete(peer); EP.fx.toast(a.name + ' left the post', 'warn'); }
   }
@@ -1398,7 +1505,6 @@
   function teleport(spot, yOff) { P.x = spot.x; P.z = spot.z; P.y = yOff; P.yaw = spot.yaw; P.pitch = 0; P.vx = P.vz = 0; }
   function enterBunker() {
     if (!S) return;
-    if (S.ph === 'night') { EP.fx.toast('The hatch is time-locked until dawn. Do your night duties.', 'warn', 2500); EP.audio.metal(null, null, 0.3); return; }
     if (myHeld()) { EP.fx.toast('Put down what you are carrying first.', 'warn', 1800); return; }
     P.reach('grab'); EP.audio.hatch();
     fade('', 1.1, () => teleport(W.BUNKER_BOTTOM, W.UG_Y));
@@ -1424,11 +1530,21 @@
   function sleep(i) {
     if (!S) return;
     if (i != null) bunkPick = i;
-    if (S.ph !== 'dawn') { EP.fx.toast(S.ph === 'night' ? 'No sleep at night.' : 'You sleep after the night: come back at dawn.', 'warn', 2200); return; }
+    if (S.ph !== 'dawn') { EP.fx.toast('You sleep when the shift is over.', 'warn', 2200); return; }
     if (S.day >= EP.days.LAST && !S.endless) { EP.fx.toast('The convoy is coming. Read the dawn report.', 'warn', 2200); return; }
     sleeping = true; P.busy = true; setReady(S.day + 'dawn');
     const f = $('fade'); f.classList.add('on'); f.textContent = mode === 'coop' ? 'Asleep… waiting for the other guards. E to get up.' : 'Asleep…';
     EP.audio.thud(null, null, 0.2);
+  }
+  /* the shift is over: everyone goes straight down to the bunker and lies down in a bunk */
+  function goSleep() {
+    if (EP.veh && EP.veh.forceOut) EP.veh.forceOut();
+    P.clearKeys && P.clearKeys();
+    const b = W.BUNKS[myBunk()];
+    teleport({ x: b[0], z: b[1], yaw: Math.PI }, W.UG_Y);
+    sleeping = true; P.busy = true;
+    const f = $('fade'); f.classList.add('on'); f.textContent = 'Night · the shift is over. You are in your bunk, down in the bunker.';
+    EP.audio.hatch && EP.audio.hatch();
   }
   function wakeUp() { if (!sleeping) return; sleeping = false; P.busy = false; readyToken = ''; EP.net.set({ rdy: '' }); $('fade').classList.remove('on'); }
 
@@ -1461,7 +1577,7 @@
     if (held === 'bag') {
       if (focus && focus.body && focus.body.pu && focus.body.k === 0) { EP.fx.toast('Not this one: the red cut on its chest means it goes to the research lab. Put the bag down and carry it.', 'warn', 2600); return true; }
       if (focus && focus.body) {
-        const b = focus.body, need = b.k === 0 ? 1 : 0.5;
+        const b = focus.body, need = BAG_ONE;
         if (bag + need > 1.001) { EP.fx.toast('The bag is full: take it to the dumpster by the yard gate.', 'warn', 2200); return true; }
         if (bagPending > 0) return true;
         bagPending = 1.5; P.reach('grab'); act('bag', b.id, bag); return true;
@@ -1479,6 +1595,7 @@
       EP.fx.toast('Carry the jerry can to a generator and press E, or look at the floor and press E to put it down.', 'warn', 2200); return true;
     }
     const k = holding(S, myPeer) || Object.keys(HELD).find((q) => HELD[q] === held);
+    if ((k === 'k1' || k === 'k2' || k === 'k3') && focus && focus.id === 'clipbin') { EP.bus.emit('clipbin'); return true; } // the used-up clipboard into the bin
     if (!nearDesk()) { EP.fx.toast('Bring the ' + NAME[held] + ' back to the desk in the booth.', 'warn', 1800); return true; }
     if (k === 'i' || k === 'p') {
       EP.audio.paper();
@@ -1572,7 +1689,7 @@
       }
       const kk = q.t >= 2 ? P.KINDS[q.t - 2] : null;
       const it = { id: 'item:' + q.id, x: q.x, y: q.y + (q.t === 0 ? 0.25 : q.t >= 2 ? 0.1 : 0.2), z: q.z, r: 2.2, hit: [0.3, 0.28], cond: () => !myHeld(),
-        label: () => (kk ? (P.canGive(kk) ? 'Pick up the ' + P.DEFS[kk].name.toLowerCase() + (P.DEFS[kk].kind === 'item' && q.n > 1 ? ' (×' + q.n + ')' : '') : P.DEFS[kk].name + ': your three slots are full (X puts the selected item down on a desk)') : q.t === 0 ? 'Pick up the jerry can' : 'Pick up the trash bag (' + (q.f >= 1 ? 'full' : q.f > 0 ? 'half full' : 'empty') + ')'),
+        label: () => (kk ? (P.canGive(kk) ? 'Pick up the ' + P.DEFS[kk].name.toLowerCase() + (P.DEFS[kk].kind === 'item' && q.n > 1 ? ' (×' + q.n + ')' : '') : P.DEFS[kk].name + ': your three slots are full (X puts the selected item down on a desk)') : q.t === 0 ? 'Pick up the jerry can' : 'Pick up the trash bag (' + (q.f >= 0.99 ? 'full' : q.f > 0 ? Math.round(q.f * 3) + ' of 3' : 'empty') + ')'),
         use: () => { if (itemPending > 0) return; if (kk && !P.canGive(kk)) { EP.fx.toast('Your three slots are full. Put something down first.', 'warn', 2000); return; } itemPending = 1.5; P.reach('grab'); act('pickitem', q.id); } };
       W.interact.push(it);
       const vw = { m, it, f: q.f, t: q.t, y: q.y };
@@ -1599,8 +1716,9 @@
     const held = myHeld(); if (!held) return null;
     if (held === 'corpse') return focus && focus.id === 'labtable' ? '[E] ' + focus.label() : 'Carry it to the research lab across the road (west of the lane) · E on the floor: put it down';
     if (held === 'labbox') return focus && /^lab(rack|hatch|cab\d)$/.test(focus.id) ? '[E] ' + focus.label() : (S && S.lab && S.lab.hs ? 'Sealed sample box: send it through the delivery hatch' : 'Empty sample box: pack the tubes at the rack') + ' · E on the floor: put it back';
-    if (held === 'bag') return focus && focus.body ? '[E] ' + focus.label() : focus && (focus.id === 'dumpster' || focus.id === 'labbin') ? '[E] ' + EP.game.dumpLabel() : (bag >= 1 ? 'Full trash bag — to the dumpster by the yard gate' : 'Trash bag (' + (bag > 0 ? 'half full' : 'empty') + ') — [E] on a body or a black cube') + (focus ? '' : ' · [E] put it down');
+    if (held === 'bag') return focus && focus.body ? '[E] ' + focus.label() : focus && (focus.id === 'dumpster' || focus.id === 'labbin') ? '[E] ' + EP.game.dumpLabel() : (bag >= 1 ? 'Full trash bag — to the dumpster by the yard gate' : 'Trash bag (' + (bag > 0 ? Math.round(bag * 3) + ' of 3' : 'empty') + ') — [E] on a body or a black cube') + (focus ? '' : ' · [E] put it down');
     if (held === 'jerry') return focus && /^gen\d$/.test(focus.id) ? '[E] pour fuel into generator ' + (+focus.id.slice(3) + 1) + ' (' + Math.round(S.fuel[+focus.id.slice(3)]) + '%)' : focus && (focus.id === 'qgen' || focus.id === 'qpump') ? '[E] pour the can into the block generator (' + Math.round(S.qb ? S.qb.fuel : 0) + '%)' : 'Carrying a jerry can — [E] at a generator' + (focus ? '' : ' · [E] put it down');
+    if ((held === 'nb1' || held === 'nb2' || held === 'nb3') && S && !(S.desk['n' + held[2]] > 0)) return 'Used-up clipboard · E on the bin beside the desk to throw it away · new ones are 2 coins in the clipboard drawer';
     if (held === 'nb1' || held === 'nb2' || held === 'nb3') return 'Mouse: move the pen · click / 1–' + ({ nb1: 5, nb2: 6, nb3: 4 }[held]) + ': check · Enter: sign · R: rip out · E: put down';
     if (held === 'parcel') return focus && (focus.id.indexOf('locker:') === 0 || focus.id === 'contra') ? '[E] ' + focus.label() : 'Carrying a parcel — named locker, or the contraband cage' + (focus ? '' : ' · [E] put it down');
     if (held === 'polebag') return focus && /^twspot\d$/.test(focus.id) ? '[E] ' + focus.label() : 'Pole bag (' + (S.tw ? S.tw.pn : 0) + ' poles): E on a black or purple spot · E on the ground: put it down';
@@ -1628,9 +1746,9 @@
       { id: 'citizen', x: -27.1, y: 1.5, z: 0, r: 3.4, hit: [0.4, 0.55], cond: () => !!(S && S.vs === 'window' && !talkV), label: () => 'Talk to the citizen through the glass', use: () => openTalk() },
       { id: 'desk:folder2', x: SL.folder2[0], y: 0.9, z: SL.folder2[2], r: 2.4, dot: 0.45, cond: () => S && S.desk.f2 === 'd' && empty(), label: () => 'Pick up the spare folder', use: () => { act('pick', 'f2'); P.reach('grab'); EP.audio.paper(); } },
       { id: 'desk:folder', x: SL.folder[0], y: 0.9, z: SL.folder[2], r: 2.4, dot: 0.45, cond: () => S && S.desk.f === 'd' && empty(), label: () => 'Pick up the folder', use: () => { act('pick', 'f'); EP.audio.paper(); } },
-      { id: 'desk:nb1', x: SL.nb1[0], y: 0.9, z: SL.nb1[2], r: 2.4, dot: 0.45, cond: () => S && S.desk.k1 === 'd' && empty(), label: () => S.desk.n1 > 0 ? 'Pick up the papers notebook (' + S.desk.n1 + ' sheets)' : 'Papers notebook is empty — new one in the cabinet', use: () => { if (S.desk.n1 > 0) { act('pick', 'k1'); EP.audio.paper(); } } },
-      { id: 'desk:nb2', x: SL.nb2[0], y: 0.9, z: SL.nb2[2], r: 2.4, dot: 0.45, cond: () => S && S.desk.k2 === 'd' && empty(), label: () => S.desk.n2 > 0 ? 'Pick up the visual notebook (' + S.desk.n2 + ' sheets)' : 'Visual notebook is empty — new one in the cabinet', use: () => { if (S.desk.n2 > 0) { act('pick', 'k2'); EP.audio.paper(); } } },
-      { id: 'desk:nb3', x: SL.nb3[0], y: 0.9, z: SL.nb3[2], r: 2.4, dot: 0.45, cond: () => S && S.desk.k3 === 'd' && empty(), label: () => S.desk.n3 > 0 ? 'Pick up the vitals notebook (' + S.desk.n3 + ' sheets)' : 'Vitals notebook is empty — new one in the cabinet', use: () => { if (S.desk.n3 > 0) { act('pick', 'k3'); EP.audio.paper(); } } },
+      { id: 'desk:nb1', x: SL.nb1[0], y: 0.9, z: SL.nb1[2], r: 2.4, dot: 0.45, cond: () => S && S.desk.k1 === 'd' && empty(), label: () => S.desk.n1 > 0 ? 'PAPERS CHECK clipboard (grey clip) · pick it up · ' + S.desk.n1 + ' sheets' : 'PAPERS CHECK clipboard: used up (brown) · pick it up and throw it in the bin by the desk', use: () => { act('pick', 'k1'); EP.audio.paper(); } },
+      { id: 'desk:nb2', x: SL.nb2[0], y: 0.9, z: SL.nb2[2], r: 2.4, dot: 0.45, cond: () => S && S.desk.k2 === 'd' && empty(), label: () => S.desk.n2 > 0 ? 'BODY EXAM clipboard (red clip) · pick it up · ' + S.desk.n2 + ' sheets' : 'BODY EXAM clipboard: used up (brown) · pick it up and throw it in the bin by the desk', use: () => { act('pick', 'k2'); EP.audio.paper(); } },
+      { id: 'desk:nb3', x: SL.nb3[0], y: 0.9, z: SL.nb3[2], r: 2.4, dot: 0.45, cond: () => S && S.desk.k3 === 'd' && empty(), label: () => S.desk.n3 > 0 ? 'VITALS clipboard (blue clip) · pick it up · ' + S.desk.n3 + ' sheets' : 'VITALS clipboard: used up (brown) · pick it up and throw it in the bin by the desk', use: () => { act('pick', 'k3'); EP.audio.paper(); } },
       { id: 'vitals', x: -25.5, y: 1.05, z: -2.2, r: 2.4, dot: 0.45, hit: [0.2, 0.16], cond: () => S && S.day >= 3 && empty(), label: () => (S.vs === 'window' ? (S.vscan === S.vi ? 'Scan the citizen again' : 'Scan the citizen (thermometer and radiation reader)') : 'Scanner — nobody at the window'), use: () => { if (S.vs === 'window') { P.reach('push'); act('vscan'); } } },
       { id: 'desk:counter', x: -25.6, y: 0.95, z: 0, r: 2.4, dot: 0.45, cond: () => { const h = myHeld(); return h === 'id' || h === 'paper' || h === 'folder'; }, label: () => myHeld() === 'folder' ? 'Hand the folder to the citizen' : 'Hand it back on the counter', use: () => {} },
       { id: 'glass', x: -25.4, y: 1.55, z: 0, r: 2.4, dot: 0.5, cond: () => { if (!S || myHeld()) return false; const sg = W.segments.find((q) => q.kind === 'window'); return sg && S.fence[sg.i] < fenceMax(S, sg); }, label: () => 'Repair the window glass for 10 coins', use: () => { P.reach('push'); act('glass'); } },
@@ -1644,19 +1762,31 @@
   // close and take the mouse back straight away, inside the same click: a delayed second lock request could be refused and leave the pause screen up under a hidden cursor
   function closeShop() { $('shop').classList.add('hidden'); $('pause').classList.add('hidden'); P.clearKeys && P.clearKeys(); if (!P.locked && canLock()) P.lock(); }
   function relock() { if (canLock()) setTimeout(() => { if (canLock()) P.lock(); }, 50); }
-  function canLock() { if (mode === 'menu' || talkV || (EP.d10 && EP.d10.uiOpen()) || (EP.town && EP.town.panelOpen())) return false; return ['brief', 'summary', 'over', 'shop', 'rulebook', 'pause', 'menu'].every((id) => $(id).classList.contains('hidden')); }
+  function canLock() { if (mode === 'menu' || talkV || (EP.d10 && EP.d10.uiOpen()) || (EP.rb && EP.rb.uiOpen()) || (EP.town && EP.town.panelOpen())) return false; return ['brief', 'summary', 'over', 'shop', 'rulebook', 'pause', 'menu'].every((id) => $(id).classList.contains('hidden')); }
   function wire() {
     registerDeskInteractables(); placeShopkeeper();
-    EP.director.bind({ hit: (peer, dmg, src) => pushHit(world, peer, dmg, src), holding: (w, peer) => holding(w, peer), players: allPlayers, fx: (t, x, z) => pushFx(world, t, x, z), grant: (w, peer, item) => pushGrant(w, peer, item), holding: (w, peer) => holding(w, peer),
+    EP.director.bind({ hit: (peer, dmg, src) => pushHit(world, peer, src && PLAYER_DMG[src] ? PLAYER_DMG[src] : dmg, src), holding: (w, peer) => holding(w, peer), players: allPlayers, fx: (t, x, z) => pushFx(world, t, x, z), grant: (w, peer, item) => pushGrant(w, peer, item), holding: (w, peer) => holding(w, peer),
       doorOpen: (w, id) => !!(w.doors & (1 << DOOR_IDS.indexOf(id))),
       setDoor: (w, id, open) => { [id, W.doors[id] && W.doors[id].pair].forEach((d) => { if (!d) return; const bit = 1 << DOOR_IDS.indexOf(d); if (bit <= 0) return; if (open) w.doors |= bit; else w.doors &= ~bit; }); } });
     EP.director.bindClient({ act, me: () => myPeer });
+    /* the chain-link gates at the ends of the concrete wall: the road gate opens for anyone walking up to it, the
+       vehicle gate whenever the motor pool gate is open, a jeep comes near or a jeep mission is out */
+    W.chainOpen = (kind, g) => {
+      if (!S) return false;
+      const near = (r) => allPlayers().some((p) => p.alive !== false && !p.ug && EP.dist2(p.x, p.z, g.cx, g.cz) < r);
+      if (kind === 'road') return near(5.5);
+      if (S.veh && S.veh.g) return true;
+      if (EP.veh && EP.veh.onMission && EP.veh.onMission(S)) return true;
+      if (S.veh && (S.veh.j || []).some((j) => j && j.hp > 0 && EP.dist2(j.x, j.z, g.cx, g.cz) < 16)) return true;
+      return near(5);
+    };
     $('bBriefSkip').addEventListener('click', () => { $('tutOff').checked = true; $('bBriefGo').click(); });
     P.keyHook = (code) => {
       if (sleeping && (code === 'KeyE' || code === 'Escape')) { wakeUp(); return true; }
       if (EP.desk.key(code)) return true;
       if (EP.director.key(code, S)) return true;
       if (code === 'KeyT' && P.locked && S && S.vs === 'window' && nearDesk() && !myHeld()) { openTalk(); return true; }
+      if (code === 'KeyH' && P.locked && S && (S.pets || []).some((d) => d.owner === myPeer)) { act('dogcmd'); return true; }
       if (code === 'KeyU' && P.locked && P.uvOwned) { if (!P.flash) P.flash = true; P.uvMode = !P.uvMode; EP.audio.click(P.uvMode ? 500 : 700, 0.08); EP.fx.toast(P.uvMode ? 'UV beam: blood and veins glow' : 'White beam', '', 1200); return true; }
       return false;
     };
@@ -1701,7 +1831,7 @@
     EP.bus.on('grid', (what, i) => { P.reach(what === 'valve' ? 'grab' : 'pull'); setTimeout(() => act('grid', what, i), 250); });
     EP.bus.on('bunkerExit', leaveBunker);
     EP.bus.on('sleep', sleep);
-    EP.bus.on('drawer', () => { if (!S || myHeld()) { if (myHeld()) EP.fx.toast('Your hands are full.', 'warn', 1400); return; } if (S.desk.f !== 'n' && S.desk.f2 !== 'n' && S.desk.n1 > 0 && (S.day < 2 || S.desk.n2 > 0) && (S.day < 3 || S.desk.n3 > 0)) { EP.fx.toast('Two folders are out already: the case file and the spare. Hand the case file over first.', 'warn', 2400); return; } act('drawer'); });
+    EP.bus.on('drawer', () => { if (!S || myHeld()) { if (myHeld()) EP.fx.toast('Your hands are full.', 'warn', 1400); return; } if (S.desk.f !== 'n' && S.desk.f2 !== 'n') { EP.fx.toast('Two folders are out already: the case file and the spare. Hand the case file over first.', 'warn', 2400); return; } act('drawer'); });
     EP.bus.on('marker', (k) => { act('pick', 'm' + k); EP.audio.click(900, 0.05); });
     EP.bus.on('cache', () => act('cache'));
     EP.bus.on('radiobox', (i) => {
@@ -1720,10 +1850,23 @@
     // the mask lying on its desk (for whoever has not taken one)
     { const dmk = P.itemModel('mask'); const mp = W.maskDeskPos; dmk.position.set(mp[0], mp[1], mp[2]); dmk.rotation.set(-1.25, 0.4, 0); dmk.position.y += 0.06; scene.add(dmk); W.deskMask = dmk; }
     EP.bus.on('dropkind', (k, n) => dropKind(k, n));
+    EP.bus.on('clipdrawer', () => {
+      if (!S) return; if (myHeld()) { EP.fx.toast('Your hands are full.', 'warn', 1400); return; }
+      const nb = ['1', '2', '3'].find((q) => (q === '1' || S.day >= +q) && S.desk['k' + q] === 'x');
+      if (!nb) { EP.fx.toast('Every clipboard is still on the desk. Use them up and bin them first.', 'warn', 2400); return; }
+      if (S.money < CLIP_COST) { EP.fx.toast('A new clipboard costs ' + CLIP_COST + ' coins.', 'warn', 2000); return; }
+      act('buyclip'); P.reach('grab'); EP.fx.toast('New ' + { 1: 'PAPERS CHECK', 2: 'BODY EXAM', 3: 'VITALS' }[nb] + ' clipboard, full pad: ' + CLIP_COST + ' coins. Put it on the desk (E).', 'good', 2600);
+    });
+    EP.bus.on('clipbin', () => {
+      const h = myHeld(); if (!S || !(h === 'nb1' || h === 'nb2' || h === 'nb3')) return;
+      if (S.desk['n' + h[2]] > 0) { EP.fx.toast('That clipboard still has sheets on it.', 'warn', 1800); return; }
+      act('binclip', +h[2]); P.reach('push'); EP.fx.toast('Clipboard in the bin. A new one is 2 coins from the clipboard drawer.', '', 2200);
+    });
     EP.bus.on('maskdesk', () => {
-      if (hasMask()) { EP.fx.toast('You already have a gas mask.', '', 1500); return; }
+      if (hasMask() || P.inv.bar.indexOf('mask') >= 0 || maskTaken()) { EP.fx.toast('You already took your gas mask. There is one each, and that is all you get.', 'warn', 2600); return; }
+      if (!S || S.day !== 1) { EP.fx.toast('The masks were handed out on day 1. There are no more.', 'warn', 2400); return; }
       if (!P.canGive('mask')) { EP.fx.toast('Your three slots are full. Put something down on a desk or table first (look at it, X).', 'warn', 2800); return; }
-      P.give('mask'); P.select(P.inv.bar.indexOf('mask')); P.reach('grab'); EP.audio.bagRustle && EP.audio.bagRustle(); EP.fx.toast('Gas mask in slot ' + (P.inv.bar.indexOf('mask') + 1) + '. Click to put it on.', 'good', 2600);
+      P.give('mask'); EP.store.set('mask1.' + S.seed, 1); P.select(P.inv.bar.indexOf('mask')); P.reach('grab'); EP.audio.bagRustle && EP.audio.bagRustle(); EP.fx.toast('Gas mask in slot ' + (P.inv.bar.indexOf('mask') + 1) + '. Click to put it on.', 'good', 2600);
     });
     EP.lab.bindClient({ S: () => S, act: (...args) => act(...args), held: () => myHeld() });
     EP.veh.bindClient({ S: () => S, act: (...args) => act(...args) });
@@ -1731,6 +1874,7 @@
     EP.town.bindClient({ S: () => S, act: (...args) => act(...args), peer: () => myPeer, canLock: () => canLock() });
     EP.cull.bindClient({ S: () => S, act: (...args) => act(...args), peer: () => myPeer });
     if (EP.d10) EP.d10.bindClient({ S: () => S, act: (...args) => act(...args) });
+    if (EP.rb) EP.rb.bindClient({ S: () => S, act: (...args) => act(...args) });
     EP.bus.on('hitCull', (id, dmg, baton) => act('cull', 'hit', id, dmg, baton ? 1 : 0));
     EP.bus.on('ration', () => {
       if (!S) return;
@@ -1757,8 +1901,8 @@
     $('bBriefGo').addEventListener('click', () => { EP.audio.init(); G.skipTutorial = $('tutOff').checked; setReady(S.day + 'brief', $('briefReady')); $('bBriefGo').disabled = true; if (mode === 'solo') $('brief').classList.add('hidden'); });
     $('bSumGo').addEventListener('click', () => {
       const tok = S.day + (S.ph === 'win' ? 'win' : S.ph);
-      if (!(S.ph === 'dawn' && !(S.day >= EP.days.LAST && !S.endless))) setReady(tok, $('sumReady'));
-      if (S.ph === 'evening' || (S.ph === 'dawn' && !(S.day >= EP.days.LAST && !S.endless))) { readyToken = ''; EP.net.set({ rdy: '' }); $('summary').classList.add('hidden'); relock(); return; }
+      if (S.ph === 'dawn' && !(S.day >= EP.days.LAST && !S.endless)) { $('summary').classList.add('hidden'); goSleep(); sleep(); return; }
+      setReady(tok, $('sumReady'));
       $('bSumGo').disabled = true; if (mode === 'solo') $('summary').classList.add('hidden');
     });
     $('bRetry').addEventListener('click', () => { setReady(S.day + 'over'); $('bRetry').disabled = true; });
@@ -1770,11 +1914,12 @@
     $('sens').value = P.sens; $('sens').addEventListener('input', (e) => { P.sens = +e.target.value; EP.store.set('sens', P.sens); });
     $('vol').value = EP.store.get('vol', 0.7); $('vol').addEventListener('input', (e) => EP.audio.setVolume(+e.target.value));
     $('fov').value = EP.store.get('fov', 75); $('fov').addEventListener('input', (e) => { EP.store.set('fov', +e.target.value); W.camera.fov = +e.target.value; W.camera.updateProjectionMatrix(); });
-    $('grainOn').checked = EP.fx.grainOn; $('grainOn').addEventListener('change', (e) => EP.fx.setGrain(e.target.checked));
+    $('grainOn').checked = EP.fx.grainOn; $('grainOn').addEventListener('change', (e) => EP.fx.setGrain(e.target.checked)); $('oldOn').checked = EP.fx.oldOn; $('oldOn').addEventListener('change', (e) => EP.fx.setOld(e.target.checked));
     $('nick').value = EP.store.get('nick', 'Guard');
     $('nick').addEventListener('input', () => EP.store.set('nick', $('nick').value.slice(0, 16)));
     $('bSolo').addEventListener('click', () => startSolo(false));
     $('bContinue').addEventListener('click', () => startSolo(true));
+    $('bBest').addEventListener('click', () => { const b = EP.store.get('best5', null); if (b) { EP.store.set('save5', b); startSolo(true); } });
     $('bContinueCoop').addEventListener('click', () => { const cs = EP.store.get('coop5', null); startCoop(cs && cs.code ? cs.code : String(1000 + Math.floor(Math.random() * 9000)), true); });
     $('bHost').addEventListener('click', () => startCoop(String(1000 + Math.floor(Math.random() * 9000))));
     /* full screen (the browser only allows it from a click) */
@@ -1793,6 +1938,7 @@
     $('bJoin').addEventListener('click', () => { const c = $('joinCode').value.trim().replace(/[^0-9a-zA-Z]/g, ''); if (c) startCoop(c); });
     const save = EP.store.get('save5', null);
     if (save && save.day > 1) $('contDay').textContent = String(save.day); else $('bContinue').classList.add('hidden');
+    showBest();
     showCoopContinue();
   }
   function showPause(on) {
@@ -1837,26 +1983,31 @@
     startPhase(world, 'brief'); S = world; enterGame(); wakeInBunk();
   }
   // the parts of the world that carry over from one day to the next (used by the solo and co-op autosaves)
-  function worldEss(w) { return { n1: w.desk.n1, n2: w.desk.n2, n3: w.desk.n3, seed: w.seed, day: w.day, money: w.money, warn: w.warn, st: w.st, upg: w.upg, fuel: w.fuel, guards: w.guards.length + (w.veh && w.veh.crew ? w.veh.crew : 0), qg: (w.sg || []).filter((g) => g.slot >= 2).length, endless: !!w.endless, cell: w.cell, grid: w.grid, uv: w.uv, gp: w.pistolTaken, megas: w.megas || 0, qb: w.qb ? { lv: w.qb.lv, fuel: w.qb.fuel } : null, vj: w.veh ? w.veh.j.map((j) => Math.round(j.hp)) : null, savedAt: Date.now() }; }
+  function worldEss(w) { return { n1: w.desk.n1, n2: w.desk.n2, n3: w.desk.n3, seed: w.seed, day: w.day, money: w.money, warn: w.warn, st: w.st, upg: w.upg, fuel: w.fuel, guards: w.guards.filter((g) => !g.base).length + (w.veh && w.veh.crew ? w.veh.crew : 0), gb: w.guards.filter((g) => g.base).length, qg: (w.sg || []).filter((g) => g.slot >= 2).length, endless: !!w.endless, cell: w.cell, grid: w.grid, uv: w.uv, gp: w.pistolTaken, megas: w.megas || 0, qb: w.qb ? { lv: w.qb.lv, fuel: w.qb.fuel } : null, vj: w.veh ? w.veh.j.map((j) => Math.round(j.hp)) : null, pets: (w.pets || []).map((d) => [d.col, Math.round(d.hp)]), cash: w.cash || 0, savedAt: Date.now() }; }
   function applyEss(w, s) {
     Object.assign(w, { seed: s.seed, day: s.day, money: s.money, warn: s.warn, st: s.st, fuel: s.fuel || [100, 100, 100], endless: s.endless });
     w.upg = (s.upg || []).concat([0, 0, 0, 0, 0, 0]).slice(0, 6); w.fence = W.segments.map((sg) => fenceMax(w, sg));
-    w.guards = []; for (let i = 0; i < (s.guards || 0); i++) hireGuard(w, true);
+    w.guards = []; baseGuards(w, s.gb != null ? s.gb : Math.min(2, s.guards || 0)); for (let i = 0; i < (s.gb != null ? (s.guards || 0) : Math.max(0, (s.guards || 0) - 2)); i++) hireGuard(w, true);
     w.sg = []; w.sgid = 1; for (let i = 0; i < (s.qg || 0); i++) hireZoneGuard(w, true);
     w.desk.n1 = s.n1 != null ? s.n1 : NB_SHEETS; w.desk.n2 = s.n2 != null ? s.n2 : NB_SHEETS; w.desk.n3 = s.n3 != null ? s.n3 : NB_SHEETS;
     if (s.cell) w.cell = s.cell.filter((c) => c.seat >= 0 && c.seat < 25); if (s.grid) w.grid = s.grid;
     if (s.qb && w.qb) { w.qb.lv = s.qb.lv; w.qb.fuel = s.qb.fuel; }
     w.uv = s.uv || 0; w.pistolTaken = s.gp || 0; w.megas = s.megas || 0;
     if (s.vj && EP.veh) { EP.veh.ensure(w); s.vj.forEach((h, i) => { if (w.veh.j[i]) w.veh.j[i].hp = h; }); }
+    // the dogs come back too, waiting by the kennel, and the coins left in the cash machine
+    if (Array.isArray(s.pets)) { const kx = EP.worldExtra.KENNEL; w.pets = s.pets.map((q, k) => ({ id: w.pid++, owner: myPeer, x: kx[0] - 2.2 + (k % 2) * 0.8, z: kx[1] - 0.4, hp: q[1] || DOG_HP, cd: 0, ry: 0, moving: 0, col: q[0] })); }
+    w.cash = s.cash || 0;
   }
-  function saveSolo() { if (mode !== 'solo' || !world) return; EP.store.set('save5', Object.assign(worldEss(world), { inv: P.inv })); }
+  /* the furthest game ever reached is kept apart from the latest one: a new game never overwrites it until it gets further */
+  function saveBest(ess) { const b = EP.store.get('best5', null); if (!b || ess.day >= b.day) EP.store.set('best5', ess); }
+  function saveSolo() { if (mode !== 'solo' || !world) return; const e = Object.assign(worldEss(world), { inv: P.inv }); EP.store.set('save5', e); saveBest(e); }
   // co-op autosave: the host keeps the world, every guard keeps their own pockets
   let coopSavedKey = '', coopResume = null, invRestored = false;
   function coopAutosave() {
     if (mode !== 'coop' || !S || S.ph !== 'brief') return;
     const key = S.seed + ':' + S.day; if (key === coopSavedKey) return; coopSavedKey = key;
     EP.store.set('coopInv', { seed: S.seed, day: S.day, inv: P.inv });
-    if (EP.net.isHost() && world) EP.store.set('coop5', Object.assign(worldEss(world), { code: EP.net.code || '' }));
+    if (EP.net.isHost() && world) { const e = Object.assign(worldEss(world), { code: EP.net.code || '' }); EP.store.set('coop5', e); saveBest(Object.assign({}, e, { inv: P.inv })); }
     if (performance.now() - joinTime > 4000) EP.fx.toast('Autosaved: start of day ' + S.day + '.', '', 2200);
   }
   async function startCoop(code, resume) {
@@ -1873,6 +2024,7 @@
   function quitToMenu() {
     if (mode === 'solo') saveSolo();
     if (mode === 'coop') { EP.net.leave(); EP.net.advertise(null); }
+    if (deskFx.draw) endDrawAnim(deskFx.draw); if (deskFx.file) { scene.remove(deskFx.file.m); deskFx.file = null; }
     mode = 'menu'; S = null; world = null; jerry = false; P.held = null; sleeping = false; P.busy = false; $('fade').classList.remove('on');
     hideModals(); showPause(false); EP.desk.closeRef(); EP.desk.closeTune(); EP.desk.showHands(null, null, {}); EP.tutorial.stop();
     $('hud').classList.add('hidden'); $('menu').classList.remove('hidden');
@@ -1885,8 +2037,9 @@
     EP.monsters.clearViews(scene); P.unlock();
     const save = EP.store.get('save5', null);
     if (save && save.day > 1) { $('contDay').textContent = String(save.day); $('bContinue').classList.remove('hidden'); }
-    showCoopContinue();
+    showCoopContinue(); showBest();
   }
+  function showBest() { const b = EP.store.get('best5', null), s = EP.store.get('save5', null), show = !!(b && b.day > 1 && (!s || b.seed !== s.seed || b.day > s.day)); $('bBest').classList.toggle('hidden', !show); if (show) $('bestDay').textContent = String(b.day); }
   function showCoopContinue() { const cs = EP.store.get('coop5', null); if (cs && cs.day > 1) { $('contCoopDay').textContent = String(cs.day); $('bContinueCoop').classList.remove('hidden'); } else $('bContinueCoop').classList.add('hidden'); }
 
 
@@ -1936,11 +2089,14 @@
     hudT -= dt; if (hudT > 0) return; hudT = 0.1;
     if (!S) { setText('hDay', mode === 'coop' ? 'Connecting…' : ''); return; }
     setText('hDay', 'Day ' + S.day + (S.day > EP.days.LAST ? ' (endless)' : ''));
-    setText('hClock', EP.clockStr(S.clock));
-    setText('hPhase', { brief: 'Morning briefing', day: 'Day shift', evening: 'Evening', night: 'Night', dawn: 'Dawn', over: 'Post lost', win: 'Campaign complete' }[S.ph] || '');
+    { const ck = S.duty ? 3 - EP.director.checksLeft(S) : 0, pr = S.ph === 'day' ? EP.clamp((S.vi + ck / 3) / ((S.vcount || 1) + 1), 0, 1) : S.ph === 'dawn' ? 1 : 0;
+      setText('hClock', S.ph === 'day' ? 'Shift ' + Math.round(pr * 100) + '% · citizens ' + S.vi + '/' + S.vcount + ' · checks ' + ck + '/3' : S.ph === 'dawn' ? 'Night' : S.ph === 'brief' ? 'Morning' : '');
+      const pf = $('hProgFill'); if (pf) pf.style.width = Math.round(pr * 100) + '%'; }
+    setText('hPhase', { brief: 'Morning briefing', day: 'Day shift', evening: 'Evening', night: 'Night', dawn: 'Night · asleep', over: 'Post lost', win: 'Campaign complete' }[S.ph] || '');
     setText('hMoney', S.money + ''); setText('hMoneyLbl', mode === 'coop' ? 'Shared account' : 'Coins');
     { const ig = integrity(S); setText('hIgPct', ig.pct + '%'); setText('hIgTrash', ig.trash + ''); setText('hIgWall', ig.walls + '');
-      const fl = $('hIgFill'); if (fl) { fl.style.width = ig.pct + '%'; fl.style.background = ig.pct > 60 ? '#6fbf5a' : ig.pct > 30 ? '#d9b23a' : '#d9473a'; }
+      { const b = Math.max(0, Math.round(P.battery)); setText('hBattPct', b + '%'); const bf = $('hBattFill'); if (bf && bf.dataset.v !== String(b)) { bf.dataset.v = String(b); bf.style.width = b + '%'; $('hBatt').classList.toggle('low', b < 15); } }
+      const fl = $('hIgFill'); if (fl) { fl.style.width = ig.pct + '%'; fl.style.background = ig.pct > 30 ? '#a3a69e' : '#c0574c'; }
       setText('hIgWarn', ig.pct <= 0 ? 'COLLAPSE IN ' + (S.igLeft || IG_GRACE) + ' s: bag trash or fix a wall!' : ''); }
     /* the radio feed sits just under the top-left block, however tall the objective text makes it */
     if (!document.body.classList.contains('seated') && (hud.rt = (hud.rt || 0) + 1) % 15 === 0) { const tl = $('hudTL'), rb = $('radioBox'); if (tl && rb) rb.style.top = Math.round(tl.getBoundingClientRect().bottom + 10) + 'px'; } else if (document.body.classList.contains('seated')) { const rb = $('radioBox'); if (rb && rb.style.top) rb.style.top = ''; }
@@ -1951,12 +2107,14 @@
     const nb = S.br.filter((n) => n >= 3).length;
     setText('hBreak', nb + '/5'); setColor('hBreak', nb === 5 ? '#9be08f' : '#ff6a5c');
     setText('hRadio', (S.lock[0] + S.lock[1]) + '/2' + (online(S) ? ' online' : '')); setColor('hRadio', online(S) ? '#9be08f' : '#ff6a5c');
-    setText('hGuards', S.guards.length + '/' + maxGuards(S) + ' · dogs ' + S.pets.length);
+    { const nb2 = S.guards.filter((g) => g.base).length; setText('hGuards', (S.guards.length - nb2) + '/' + maxGuards(S) + (nb2 ? ' +' + nb2 + ' post' : '') + ' · dogs ' + S.pets.length); }
     EP.director.renderTasks(S, P, { lit: lit(S), bodies: (S.bodies || []).filter((b) => b.k === 0).length, cubes: (S.bodies || []).filter((b) => b.k === 1).length });
     setText('hWarn', S.warn + '/3');
+    renderDogHud();
     let obj = '';
     if (S.ph === 'day') {
       if (P.y < -3) obj = 'You are in the bunker. Climb the ladder to the yard.';
+      else if (EP.rb && EP.rb.blackout(S)) obj = EP.rb.inside(P.x, P.z) ? 'The radio base: every mini breaker, then the large breakers. Use your flashlight.' : S.rb.s === 1 ? 'Blackout. Wait for the lieutenant.' : 'Blackout. Go to the radio base: out of the side door, up the forest trail, straight on at the fork. Wear your gas mask outside the wire.';
       else if (!lt) obj = 'The base has no power. Pull the generator lever in the radio tower (south).';
       else if (nb < 5) obj = 'Flip all five breakers upstairs in the radio tower (outside stairs, west side).';
       else if (!(S.lock[0] && S.lock[1])) obj = 'Turn on and tune both radio boxes in the radio tower.';
@@ -1964,9 +2122,8 @@
       else if (S.desk.f === 'n') obj = 'Take a fresh folder from the filing cabinet in the booth.';
       else if (S.vs === 'none' && S.vi < S.vcount) obj = 'Press the buzzer on the desk to call the next citizen. Checked ' + S.vi + ' / ' + S.vcount + '.';
       else obj = (S.vs === 'window' ? 'A citizen is at the window. ' : S.vs === 'walk' ? 'A citizen is walking up. ' : '') + 'Checked ' + S.vi + ' / ' + S.vcount + '.' + (EP.days.raidDay(S.day) && !S.flags.raid ? ' A pack attacks after ' + Math.floor(S.vcount / 2) + '.' : '');
-    } else if (S.ph === 'evening') obj = 'Night falls in ' + Math.max(0, Math.ceil(80 - S.t)) + ' s. Mend the wire, fuel up, close the gates.';
-    else if (S.ph === 'night') obj = EP.director.dutyText(S);
-    else if (S.ph === 'dawn') obj = sleeping ? 'Asleep.' : P.y < -3 ? 'Sleep in one of the bunks (bunk room, east side).' : 'Dawn. Go down the bunker hatch and sleep in a bunk.';
+      if (S.vi >= S.vcount && S.vs === 'none' && EP.director.checksLeft(S) > 0) obj = 'All citizens done. Finish the daily checks: the shift ends in ' + (S.endLeft || CHECK_GRACE) + ' s. ' + EP.director.dutyText(S);
+    } else if (S.ph === 'dawn') obj = sleeping ? 'Asleep in the bunker.' : P.y < -3 ? 'Night. Sleep in one of the bunks (bunk room, east side).' : 'Night. Go down the bunker hatch and sleep in a bunk.';
     const atk = S.monsters.filter((m) => m.st !== 2 && !m.home).length; if (atk && S.ph === 'day') obj += ' ' + atk + (atk === 1 ? ' mutant is' : ' mutants are') + ' attacking!';
     if (S.shutter) obj = 'SHUTTER DOWN. ' + obj;
     if (P.dead && mode === 'coop') obj = 'You are down. Replacement in ' + Math.ceil(deadTimer) + ' s.';
@@ -2050,6 +2207,7 @@
         updateRemote(dt);
         fear(dt);
         airTick(dt);
+        if (EP.map) EP.map.update(dt);
         if (P.dead && mode === 'coop') { deadTimer -= dt; if (deadTimer <= 0 && S && S.ph !== 'over') { P.respawn(W.SPAWN.x, W.SPAWN.z); P.y = 0; EP.fx.toast('Replacement guard on duty.', 'good'); } }
         if (radioCD > 0) radioCD -= dt;
         if (eatCD > 0) eatCD -= dt; if (bagPending > 0) bagPending -= dt; if (itemPending > 0) itemPending -= dt;
@@ -2061,6 +2219,7 @@
         W.camera.position.set(Math.cos(t) * 50, 12, Math.sin(t) * 50); W.camera.lookAt(-4, 2, 0);
         W.env.night = 0.9; W.env.rain = 0.8; W.env.storm = true; W.env.power = true; W.env.fog = 0.03;
       }
+      if (G.camHook) G.camHook(W.camera); // tests: look from somewhere else
       W.update(dt, W.camera.position); couponTick(dt);
       EP.audio.tick(dt, { x: P.x, z: P.z, yaw: P.yaw });
       EP.fx.update(dt);
@@ -2102,8 +2261,8 @@
     },
     shiftLabel: () => (!S ? 'Shift switch' : !lit(S) ? 'Shift switch (dead: no power)' : S.shift ? 'Pull the shift lever down — pause the shift' : 'Throw the shift lever — start your shift'),
     buzzerLabel: () => (!S ? 'Buzzer' : !lit(S) ? 'Buzzer (no power)' : 'Press the buzzer — let the next citizen in'),
-    bunkerLabel: () => (S && S.ph === 'night' ? 'Bunker hatch (locked until dawn)' : 'Go down into the bunker'),
-    bunkLabel: () => (S && S.ph === 'dawn' ? 'Sleep in this bunk' : 'Bunk (sleep after the night)'),
+    bunkerLabel: () => 'Go down into the bunker',
+    bunkLabel: () => (S && S.ph === 'dawn' ? 'Sleep in this bunk' : 'Bunk (you sleep when the shift is over)'),
     leverLabel: () => (S && S.lever ? 'Pull the lever down — generators off' : 'Pull the lever — start the generators'),
     genLabel: (i) => 'Generator ' + (i + 1) + ': ' + (S ? Math.round(S.fuel[i]) : 0) + '% fuel',
     bagFill: () => bag,
@@ -2116,21 +2275,23 @@
     qRadioLabel: () => { const q = S && S.qb; if (!q) return 'Block radio'; return q.ra ? 'Turn off the block radio' : 'Turn on the block radio'; },
     rackLabel: () => (myHeld() === 'jerry' ? 'Put the jerry can back' : 'Take a jerry can (+' + FUEL_PER_CAN + '% fuel)'),
     recruitLabel: () => 'Hire a guard for ' + GUARD_COST + ' coins (' + (S ? S.guards.length : 0) + '/' + (S ? maxGuards(S) : 4) + ' on duty)',
-    drawing: () => !!(deskFx.draw && deskFx.draw.peer === myPeer && deskFx.draw.t < 1.5),
-    hasMask: () => hasMask(),
+    drawing: () => !!(deskFx.draw && deskFx.draw.peer === myPeer && deskFx.draw.t < 2.4),
+    hasMask: () => hasMask(), clipLabel: () => { if (!S) return 'Clipboard drawer'; const nb = ['1', '2', '3'].find((q) => (q === '1' || S.day >= +q) && S.desk['k' + q] === 'x'); return nb ? 'Take a new ' + { 1: 'PAPERS CHECK', 2: 'BODY EXAM', 3: 'VITALS' }[nb] + ' clipboard (' + CLIP_COST + ' coins)' : 'Clipboard drawer (new clipboards, ' + CLIP_COST + ' coins each)'; }, heldEmptyClip: () => { const h = myHeld(); return !!(S && (h === 'nb1' || h === 'nb2' || h === 'nb3') && !(S.desk['n' + h[2]] > 0)); }, maskAvail: () => maskAvail(),
     toolFree: (k) => toolFree(k),
     cashLabel: () => (S && S.cash > 0 ? 'Take the money from the tray (' + S.cash + ' coins)' : 'Cash machine (pay for each right decision drops in here)'),
     takeCash: () => { if (S && S.cash > 0) { P.reach('grab'); startCouponGrab(); act('cash'); } },
     isCoop: () => mode === 'coop',
     qRecruitLabel: () => 'Hire a block guard for ' + GUARD_COST + ' coins (' + (S && S.sg ? S.sg.filter((g) => g.slot >= 2).length : 0) + '/' + MAX_QGUARDS + ' on duty)',
     shutterLabel: () => (S && S.shutter ? 'Raise the steel shutter' : 'Drop the steel shutter over the glass'),
-    cabinetLabel: () => (!S ? 'Filing cabinet' : S.desk.f === 'n' ? 'Pull out a fresh folder' : (S.desk.n1 <= 0 || (S.day >= 2 && S.desk.n2 <= 0) || (S.day >= 3 && S.desk.n3 <= 0)) ? 'Take a new notebook' : 'Filing cabinet (folder already in use)'),
+    cabinetLabel: () => (!S ? 'Filing cabinet' : S.desk.f === 'n' ? 'Pull out a fresh folder' : 'Filing cabinet (folder already in use)'),
     cacheLabel: () => (S && S.cacheDay === S.day ? 'Supply cache (empty until tomorrow)' : 'Open the supply cache'),
     markerAvailable: (k) => !!S && S.desk['m' + k] === 'd' && !myHeld(),
     ripSheet: (i, marks) => act('rip', i + 1, marks),
     deskHelp: () => !!(S && S.day === 1),
     radioLock: (i, f) => act('radio', i, 'lock', +f.toFixed(2)),
     day: () => (S ? S.day : 1), phase: () => (S ? S.ph : 'menu'),
+    setCamHook: (f) => { G.camHook = f; },
+    mapInfo: () => ({ S, mode }),
     _test: { tops: () => getTops(), tableSpot: () => tableSpot(), syncItems: () => syncItems(), step: (n, dt) => { for (let i = 0; i < n; i++) hostTick(world, dt || 0.05); }, handleE: (f) => handleE(f), enterBunker, leaveBunker, sleep, startSolo, startPhase: (p) => world && startPhase(world, p), act, packLen: () => (world ? JSON.stringify(pack(world)).length : 0) }
   });
   Object.defineProperty(G, 'state', { get: () => S });

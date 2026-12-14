@@ -27,7 +27,7 @@
   const GSTAIR = { minX: 79, maxX: 89, minZ: -46, maxZ: -41.5 };
   const GB = { minX: 68, maxX: 100, minZ: -78, maxZ: -52 };
   // the grid path leaves the east gate down the corridor between the mail lane and the motor pool
-  const GRID_PATH = [[30, 1], [50, 1], [55, -12], [60, -24], [70, -32], [84, -40]];
+  const GRID_PATH = [[30, 1], [50, 1], [56.5, -1], [58.5, -12], [60, -24], [70, -32], [84, -40]]; // round the walled vehicle apron
   // day 3: the blood trail from the east gate to the old power station (Lesnoy-3)
   const PS_TRAIL = [[27, 1], [52, 1.5], [74, 2.5], [95, 9], [112, 8], [116, 23]];
   // the Lesnoy-3 radio relay complex, south of the forest road (day 6): a two-storey relay station,
@@ -52,7 +52,7 @@
   X.HALL = HALL; X.ZONE = ZONE; X.QB = QB; X.PROOM = PROOM; X.RAMP3 = RAMP3; X.GP = GP; X.GB = GB; X.VILLAGE = VILLAGE; X.TRAIL = TRAIL;
   X.TRUNK = TRUNK; X.RIGHT = RIGHT; X.LEFT = LEFT; X.HAMLET = HAMLET; X.TRAIL_K = TRUNK.concat(LEFT);
   X.DEAD = [[-15.2, 181.2, 2.4, 0.3], [-18.9, 191.5, -0.8, -0.2]];
-  X.CLEARING = [-19, 204]; X.PISTOL = [-14.5, 182.4]; X.SIDE_DOOR = [-8, 22]; X.PISTOL2 = [-18.1, 192.8]; X.PS_TRAIL = PS_TRAIL; X.FORK = FORK;
+  X.CLEARING = [-19, 204]; X.PISTOL = [-14.5, 182.4]; X.SIDE_DOOR = [-8, 22]; X.PISTOL2 = [-18.1, 192.8]; X.PS_TRAIL = PS_TRAIL; X.FORK = FORK; X.GRID_PATH = GRID_PATH;
   // five cells of five: three on the west side of the corridor, two on the east (the stairs take the third slot)
   X.CELLS = [];
   [[0, 36, 36 + ROW], [0, 36 + ROW, 36 + 2 * ROW], [0, 36 + 2 * ROW, UPG_Z], [1, 36 + ROW, 36 + 2 * ROW], [1, 36 + 2 * ROW, UPG_Z]].forEach(([east, z0, z1], c) => {
@@ -98,8 +98,14 @@
     return best;
   }
   // trees and rocks stay out of these places
-  X.clear = (x, z) => (EP.lab && EP.lab.clear(x, z)) || (EP.veh && EP.veh.clear(x, z)) || (EP.town && EP.town.clear(x, z)) || inBox(x, z, ZONE, 6) || segDist(x, z, TRUNK) < 3.0 || segDist(x, z, RIGHT) < 3.0 || segDist(x, z, LEFT) < 3.0 || EP.dist2(x, z, FORK[0], FORK[1]) < 6.5 || EP.dist2(x, z, HAMLET.x, HAMLET.z) < 20 || segDist(x, z, PS_TRAIL) < 3.2 || EP.dist2(x, z, VILLAGE.x, VILLAGE.z) < 22 || inBox(x, z, GP, 8) || segDist(x, z, GRID_PATH) < 4 || inBox(x, z, RC, 8) || segDist(x, z, RC_ROAD) < 4;
-  X.indoor = (x, z) => (EP.lab && EP.lab.indoor(x, z)) || inBox(x, z, QB) || inBox(x, z, PROOM) || inBox(x, z, GB) || inBox(x, z, X.BARR2) || inBox(x, z, MB) || inBox(x, z, GENH);
+  /* the long concrete wall is closed at both ends: on the west it turns north and then east to the hallway, walling in
+     the lab and the check lane, with a chain-link gate where the road comes in; on the east it walls in the vehicle
+     apron outside the motor pool, with a chain-link vehicle gate for the jeeps */
+  X.WALL_W = [[-52, -22], [-52, 12], [-34.4, 12]]; X.WALL_W2 = []; X.ROADGATE = { x0: -34.4, x1: -28.4, z: 12, west: true };   // ends short of the fenced hallway (x -28..-26)
+  X.WALL_E = [[52, -22], [52, -17.6]]; X.WALL_E2 = [[52, -7.4], [52, -3], [47.4, -3]]; X.APRONGATE = { x: 52, z0: -17.6, z1: -7.4 };
+  X.WALLED = { minX: -52, maxX: -28.4, minZ: -22, maxZ: 12 };
+  X.clear = (x, z) => inBox(x, z, X.WALLED, 1.5) || segDist(x, z, X.WALL_E) < 2 || segDist(x, z, X.WALL_E2) < 2 || inBox(x, z, { minX: 47, maxX: 52.5, minZ: -22, maxZ: -2.5 }) || (EP.lab && EP.lab.clear(x, z)) || (EP.veh && EP.veh.clear(x, z)) || (EP.town && EP.town.clear(x, z)) || (EP.rb && EP.rb.clear(x, z)) || inBox(x, z, ZONE, 6) || segDist(x, z, TRUNK) < 3.0 || segDist(x, z, RIGHT) < 3.0 || segDist(x, z, LEFT) < 3.0 || EP.dist2(x, z, FORK[0], FORK[1]) < 6.5 || EP.dist2(x, z, HAMLET.x, HAMLET.z) < 40 || segDist(x, z, PS_TRAIL) < 3.2 || EP.dist2(x, z, VILLAGE.x, VILLAGE.z) < 22 || inBox(x, z, GP, 8) || segDist(x, z, GRID_PATH) < 4 || inBox(x, z, RC, 8) || segDist(x, z, RC_ROAD) < 4;
+  X.indoor = (x, z) => (EP.lab && EP.lab.indoor(x, z)) || (EP.rb && EP.rb.indoor(x, z)) || inBox(x, z, QB) || inBox(x, z, PROOM) || inBox(x, z, GB) || inBox(x, z, X.BARR2) || inBox(x, z, MB) || inBox(x, z, GENH);
   // rooms for walking between doorways (dogs, guards, the lieutenant)
   X.room = (x, z) => {
     if (EP.lab) { const lr = EP.lab.room(x, z); if (lr) return lr; }
@@ -120,6 +126,7 @@
   // floor height: the stairs in the quarantine block, its upper floor, and the substation platform
   X.height = (x, z, y) => {
     if (EP.lab) { const lh = EP.lab.height(x, z, y); if (lh != null) return lh; }
+    if (EP.rb && EP.rb.height) { const rh = EP.rb.height(x, z, y); if (rh != null) return rh; }
     if (inBox(x, z, RCR)) return EP.clamp(MBH * (z - RCR.minZ) / (RCR.maxZ - 0.15 - RCR.minZ), 0, MBH);
     if (inBox(x, z, MB, 0.4) && y != null && y > 1.5) return MBH;
     if (inBox(x, z, RAMP3)) return EP.clamp(UY * (z - RAMP3.minZ) / (RAMP3.maxZ - 0.15 - RAMP3.minZ), 0, UY);
@@ -901,6 +908,7 @@
     if (EP.lab) EP.lab.build(A);
     if (EP.veh) EP.veh.build(A);
     if (EP.ps) EP.ps.build(A);
+    if (EP.rb) EP.rb.build(A);
     if (EP.town) EP.town.build(A);
     if (EP.cull) EP.cull.build(A);
     if (EP.d10) EP.d10.build(A);

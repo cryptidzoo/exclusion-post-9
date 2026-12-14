@@ -146,7 +146,19 @@
         d.aj[3] = mkAj(EP.veh.GATE.x + 4, -12.6, Math.PI / 2, 'tow'); d.aj[4] = mkAj(EP.veh.GATE.x + 4, -9.4, Math.PI / 2, 'tow');
         A.fx('d10dead', mx, mz); return;
       }
-      if (d.s === 4) {
+      const a1 = aj(d, 0);
+      if (d.s === 4 && d.pn === 1) {
+        /* it turns round on the lead Humvee, closes in, rears up and punches it flat */
+        d.pt = (d.pt || 0) + dt; mega.gallop = 0;
+        if (!a1 || a1.dead) { d.pn = 2; }
+        else {
+          const dx = a1.x - mega.x, dz = a1.z - mega.z, dd = Math.hypot(dx, dz); mega.ry = Math.atan2(dx, dz);
+          if (!d.pw && dd > 4.2) { const sp = Math.min(dd - 4.0, 9 * dt); mega.x += dx / dd * sp; mega.z += dz / dd * sp; mega.moving = 1; }
+          else { mega.moving = 0; if (!d.pw) { d.pw = d.pt; A.fx('d10wind', mega.id, 0); } if (d.pt - d.pw > 1.25) { a1.hp = 0; a1.punched = 1; d.pn = 2; } }
+          if (d.pt > 12) { a1.hp = 0; a1.punched = 1; d.pn = 2; }
+        }
+      } else if (d.s === 4) {
+        if (!d.pn && mega.wp >= 6 && a1 && !a1.dead) { d.pn = 1; d.pt = 0; d.pw = 0; A.fx('d10turn', mega.x, mega.z); }
         const r = ROUTE(), np = nearestPlayer(w, mega.x, mega.z), dj = np ? Math.sqrt(np.d) : 99;
         const p = r[Math.min(mega.wp, r.length - 1)], dx = p[0] - mega.x, dz = p[1] - mega.z, dd = Math.hypot(dx, dz);
         const sp = dj > 42 ? 2.5 : dj < 20 ? 11 : 8.5;
@@ -154,7 +166,7 @@
         else if (mega.wp < r.length - 1) {
           mega.wp++;
           // the small ones come out of the trees as it passes; the big swarm falls on the second guard jeep
-          if ([2, 3, 5, 6].indexOf(mega.wp) >= 0 && !(d.wave & (1 << mega.wp))) { d.wave |= 1 << mega.wp; for (let k = 0; k < 4; k++) { const a = k * 1.6 + mega.wp, q = r[mega.wp - 1]; EP.monsters.spawn(w, k % 2 ? 'brood' : 'mutant', q[0] + Math.cos(a) * 14, q[1] + Math.sin(a) * 14, { rc: 0 }); } }
+          if ([2, 3, 5, 6, 7].indexOf(mega.wp) >= 0 && !(d.wave & (1 << mega.wp))) { d.wave |= 1 << mega.wp; const q = r[mega.wp - 1]; for (let k = 0; k < 4; k++) { const a = k * 1.6 + mega.wp; EP.monsters.spawn(w, k % 2 ? 'brood' : 'mutant', q[0] + Math.cos(a) * 14, q[1] + Math.sin(a) * 14, { rc: 0 }); } /* deep in the redwoods the large ones step out from between the trunks too */ if (mega.wp >= 5) { const sd = mega.wp % 2 ? 1 : -1; EP.monsters.spawn(w, 'hulk', q[0] + sd * 15, q[1] - 6, { rc: 0 }); } }
         } else { d.s = 5; d.st = 0; mega.expd = 0; mega.moving = 0; A.fx('d10stand', mega.x, mega.z); }
         const a2 = aj(d, 1);
         if (a2 && !a2.dead && !d.sw && mega.wp >= 4) { d.sw = 1; a2.stall = 1; for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; EP.monsters.spawn(w, 'brood', a2.x + Math.cos(a) * 9, a2.z + Math.sin(a) * 9, { rc: 0 }); } A.fx('d10swarm', a2.x, a2.z); }
@@ -165,9 +177,10 @@
     d.aj.forEach((j, k) => {
       if (!j) return;
       if (j.dead) { j.spd = 0; j.f = 0; return; }
-      if (j.hp <= 0) { j.dead = 1; j.spd = 0; A.fx('d10ajboom:' + k, j.x, j.z); return; }
+      if (j.hp <= 0) { j.dead = 1; j.spd = 0; A.fx((j.punched ? 'd10punchboom:' : 'd10ajboom:') + k, j.x, j.z); return; }
       if (j.role === 'a1' || j.role === 'a2') {
-        if (d.s >= 4 && d.s <= 5 && !j.stall) { const off = j.role === 'a1' ? 3.5 : -3.5, back = 14 + (j.role === 'a2' ? 6 : 0); const tx = mx - Math.sin(mega ? mega.ry : 0) * back + Math.cos(mega ? mega.ry : 0) * off, tz = mz - Math.cos(mega ? mega.ry : 0) * back - Math.sin(mega ? mega.ry : 0) * off; driveTo(j, tx, tz, 12, dt); }
+        if (j.role === 'a1' && d.pn === 1 && mega) { driveTo(j, mega.x - Math.sin(mega.ry) * -5, mega.z - Math.cos(mega.ry) * -5, 7, dt); }
+        else if (d.s >= 4 && d.s <= 5 && !j.stall) { const off = j.role === 'a1' ? 3.5 : -3.5, back = 14 + (j.role === 'a2' ? 6 : 0); const tx = mx - Math.sin(mega ? mega.ry : 0) * back + Math.cos(mega ? mega.ry : 0) * off, tz = mz - Math.cos(mega ? mega.ry : 0) * back - Math.sin(mega ? mega.ry : 0) * off; driveTo(j, tx, tz, 12, dt); }
         else if (d.s >= 6) { j.wp = j.wp == null ? null : j.wp; followRoute(j, true, 9, dt, { i: 0, p: [PARK[0] + 4 + (j.role === 'a1' ? 0 : 4), PARK[1] - 6] }); }
         else j.spd = EP.damp(j.spd, 0, 2, dt);
         gun(w, j, dt);
@@ -179,11 +192,9 @@
           const pj = playerJeeps(w)[0];
           if (pj) { const ry = pj.ry || 0, tx = pj.x + Math.cos(ry) * 4.5, tz = pj.z - Math.sin(ry) * 4.5; driveTo(j, tx + Math.sin(ry) * 1.5, tz + Math.cos(ry) * 1.5, 15, dt); }
         } else if (d.s >= 6 && d.s <= 7) {
-          // leads you home: waits for you, then on down the road and in through the vehicle gate
-          const np = nearestPlayer(w, j.x, j.z), far = np ? Math.sqrt(np.d) > 26 : false;
+          // heads home on its own; the flare trail is what shows you the way
           if (j.x < EP.veh.GATE.x + 3) driveTo(j, 34, -12.4, 7, dt);
-          else if (far) j.spd = EP.damp(j.spd, 0, 2, dt), j.x += Math.sin(j.ry) * j.spd * dt, j.z += Math.cos(j.ry) * j.spd * dt;
-          else followRoute(j, true, 10, dt, { i: 0, p: [EP.veh.GATE.x - 4, -12.6] });
+          else followRoute(j, true, 9, dt, { i: 0, p: [EP.veh.GATE.x - 4, -12.6] });
         } else j.spd = EP.damp(j.spd, 0, 2, dt);
         gun(w, j, dt);
       } else if (j.role === 'tow') {
@@ -222,7 +233,7 @@
     // the base is wrecked while you are all away
     if (d.s >= 6 && !d.ap && !A.players().some((p) => p.alive && (inYard(p.x, p.z) || p.ug))) wreckBase(w, d);
     // home
-    if (d.s === 7 && A.players().some((p) => p.alive && (inPool(p.x, p.z) || inYard(p.x, p.z))) && (!aj(d, 2) || aj(d, 2).dead || aj(d, 2).x < EP.veh.GATE.x + 2 || d.st > 40)) {
+    if (d.s === 7 && A.players().some((p) => p.alive && (inPool(p.x, p.z) || inYard(p.x, p.z)))) {
       wreckBase(w, d); d.s = 8; d.st = 0;
       w.mail = EP.story.mailFor(w.seed, 10).map((p) => ({ id: p.id, st: 'g' })); w.mailT = 9; A.fx('mail', 26, 8);
       A.fx('d10home', 0, 0);
@@ -256,11 +267,11 @@
 
   // ---------------------------------------------------------------- client
   D.bindClient = (c) => { C = c; };
-  const S = () => (C ? C.S() : null);
+  const S = () => (C ? C.S() : null); const St0 = S;
   D.follow = (St, v) => {
     const d = St && St.d10; if (!d || St.day !== 10) return null;
     if (d.s === 4 || d.s === 5) { const m = (St.monsters || []).find((q) => q.t === 'mega' && q.st !== 2); if (m) { const dx = m.x - v.x, dz = m.z - v.z, dd = Math.hypot(dx, dz) || 1; return [m.x - dx / dd * 16, m.z - dz / dd * 16]; } }
-    if (d.s === 6 || d.s === 7) { const a3 = d.aj[2]; if (a3 && !a3.dead) return [a3.x - Math.sin(a3.ry) * 10, a3.z - Math.cos(a3.ry) * 10]; }
+    if (d.s === 6 || d.s === 7) { const r = ROUTE(); let bi = 0, bd = 1e9; r.forEach((q, i) => { const dd = EP.dist2(q[0], q[1], v.x, v.z); if (dd < bd) { bd = dd; bi = i; } }); if (v.x < EP.veh.GATE.x + 2) return [36, -12.6]; return bi > 0 ? r[bi - 1] : [EP.veh.GATE.x - 4, -12.6]; }
     return null;
   };
   D.build = (Aw) => {
@@ -290,10 +301,45 @@
     let door = null; if (tow) { door = new THREE.Group(); door.position.set(-1.08, 1.56, 0.62); u.body.add(door); const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.6), m.userData.body.children[1].material); p.position.z = -0.3; door.add(p); }
     const v = { m, u, dr, gn, door, fT: 0, boom: 0 }; R.aj[k] = v; return v;
   }
+  /* the flare trail home: road flares every few metres from the kill site, back down the forest road to the vehicle
+     gate and into the motor pool, with painted arrows pointing home; they light up one after another from the kill */
+  function buildTrail(from) {
+    const scene = EP.world.scene, r = ROUTE(), G = EP.veh.GATE; let bi = 0, bd = 1e9;
+    r.forEach((q, i) => { const dd = EP.dist2(q[0], q[1], from[0], from[1]); if (dd < bd) { bd = dd; bi = i; } });
+    const pts = [from].concat(r.slice(0, bi + 1).reverse()).concat([[G.x + 1.5, -12.6], [G.x - 3, -12.6], [36, -12.6]]);
+    const g = new THREE.Group(); scene.add(g);
+    const stick = new THREE.MeshStandardMaterial({ color: 0x5a1a10, emissive: 0xff3010, emissiveIntensity: 1.6 }), glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,120,60,1)'); gr.addColorStop(0.35, 'rgba(255,60,20,0.55)'); gr.addColorStop(1, 'rgba(255,40,10,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })();
+    const smokeM = new THREE.MeshBasicMaterial({ color: 0xff5030, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+    const arrowM = new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+    const arrowG = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0.9), new THREE.Vector2(0.6, 0.1), new THREE.Vector2(0.25, 0.1), new THREE.Vector2(0.25, -0.8), new THREE.Vector2(-0.25, -0.8), new THREE.Vector2(-0.25, 0.1), new THREE.Vector2(-0.6, 0.1)]));
+    const flares = []; let acc = 0, n = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
+      for (let t = acc; t < len; t += 5) {
+        const x = ax + (bx - ax) * t / len, z = az + (bz - az) * t / len, sd = n % 2 ? 1.8 : -1.8, fx = x + Math.cos(ang) * sd, fz = z - Math.sin(ang) * sd;
+        const f = new THREE.Group(); f.position.set(fx, 0, fz); f.visible = false; g.add(f);
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.28, 6), stick); st.position.y = 0.14; st.rotation.z = 0.25; f.add(st);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.y = 0.32; sp.scale.setScalar(1.9); f.add(sp);
+        if (n % 2 === 0) { const sm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 2.6, 8, 1, true), smokeM); sm.position.y = 1.5; f.add(sm); } /* a lit plume of red smoke that shows through the fog */
+        if (n % 3 === 1) { const ar = new THREE.Mesh(arrowG, arrowM); ar.rotation.x = -Math.PI / 2; ar.rotation.z = Math.PI - ang; ar.position.set(x, 0.04, z); ar.visible = false; g.add(ar); flares.push({ g: ar, sp: null, k: n }); }
+        flares.push({ g: f, sp, k: n }); n++;
+      }
+      acc = (acc + 5 - (len % 5)) % 5;
+    }
+    const lights = [0, 1, 2].map(() => { const L = new THREE.PointLight(0xff4a20, 0, 14, 2); scene.add(L); return L; });
+    return { g, flares, lights, t: 0, n };
+  }
   let tgModel = null;
   D.update = (St, dt) => {
     if (!R) return;
     const d = St && St.day === 10 ? St.d10 : null, W = EP.world;
+    if (d && d.mc && (d.s === 6 || d.s === 7)) {
+      if (!R.trail) R.trail = buildTrail([d.mc[0], d.mc[1]]);
+      const T = R.trail; T.t += dt; const now = performance.now() / 1000, P = EP.player;
+      T.flares.forEach((f) => { const on = T.t > 0.6 + f.k * 0.06; f.g.visible = on; if (on && f.sp) f.sp.material.opacity = 0.75 + Math.sin(now * 13 + f.k * 1.7) * 0.15 + Math.sin(now * 31 + f.k) * 0.08; });
+      const near = T.flares.filter((f) => f.sp && f.g.visible).map((f) => [f, (f.g.position.x - P.x) ** 2 + (f.g.position.z - P.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, 3);
+      T.lights.forEach((L, i) => { const q = near[i]; if (!q) { L.intensity = 0; return; } L.position.set(q[0].g.position.x, 0.6, q[0].g.position.z); L.intensity = 1.6 + Math.sin(now * 17 + i) * 0.3; });
+    } else if (R.trail) { R.trail.lights.forEach((L) => { L.intensity = 0; EP.world.scene.remove(L); }); EP.world.scene.remove(R.trail.g); R.trail = null; }
     // the wall
     const br = !!(d && d.br);
     W.breachSlabs && W.breachSlabs.forEach((m) => { m.visible = !br; }); if (W.breachCol) W.breachCol.on = !br; R.rubble.visible = br;
@@ -335,19 +381,22 @@
     if (d.s === 1 || d.s === 2) add(false, 'The mega mutant is in the base: hurt it until it breaks off');
     else if (d.s === 3) add(false, 'Motor pool: take a jeep and chase it into the forest');
     else if (d.s === 4 || d.s === 5) add(false, 'Chase down and kill the mega mutant');
-    else if (d.s === 6 || d.s === 7) add(false, 'Follow the escort jeep back to base');
+    else if (d.s === 6 || d.s === 7) add(false, 'Follow the flare trail back to base');
     else if (d.s === 8) { add(!d.wk, 'Clear the burnt-out jeep in the yard (hold E)'); }
   };
   D.fx = (type, x, z) => {
     const Au = EP.audio, W = EP.world;
-    if (type === 'd10breach') { W.alarm && W.alarm(40); Au.siren(10); Au.explosion(x, z); setTimeout(() => Au.explosion(x, z + 2), 300); Au.growl && Au.growl(x, z, 18, 1.7, 3.2); EP.player.shake = 0.6; if (EP.veh.burst) EP.veh.burst(x, z + 1); EP.fx.subtitle('The back wall bursts inward. Concrete and razor wire everywhere.', 5); EP.fx.toast('THE MEGA MUTANT IS THROUGH THE WALL', 'bad', 5000); return true; }
+    if (type === 'd10breach') { W.alarm && W.alarm(40); Au.siren(10); Au.explosion(x, z); setTimeout(() => Au.explosion(x, z + 2), 300); (Au.shout ? Au.shout(x, z, 1.7, 75, 1.4) : 0); EP.player.shake = 0.6; if (EP.veh.burst) EP.veh.burst(x, z + 1); EP.fx.subtitle('The back wall bursts inward. Concrete and razor wire everywhere.', 5); EP.fx.toast('THE MEGA MUTANT IS THROUGH THE WALL', 'bad', 5000); return true; }
     if (type === 'd10fight') { EP.fx.radio('Lieutenant Sokolov: It is inside the wire! Everything you have, all of you! You will not kill it, but you can drive it off!'); return true; }
-    if (type === 'd10flee') { Au.growl && Au.growl(x, z, 20, 1.4, 3.6); W.alarm && W.alarm(12); EP.fx.radio('Lieutenant Sokolov: It is running! Motor pool, now. Take a jeep and chase it down. Three of our jeeps ride with you. It does not come back here again.'); EP.fx.toast('Get to the motor pool and take a jeep', 'warn', 6000); return true; }
+    if (type === 'd10flee') { (Au.shout ? Au.shout(x, z, 1.7, 75, 1.4) : 0); W.alarm && W.alarm(12); EP.fx.radio('Lieutenant Sokolov: It is running! Motor pool, now. Take a jeep and chase it down. Three of our jeeps ride with you. It does not come back here again.'); EP.fx.toast('Get to the motor pool and take a jeep', 'warn', 6000); return true; }
     if (type === 'd10chase') { Au.sting(); EP.fx.subtitle('It breaks for the forest road.', 4); return true; }
     if (type === 'd10swarm') { Au.sting(); EP.fx.radio('Jeep two: They are all over us! The engine is dead, they are coming from every side!'); return true; }
+    if (type === 'd10turn') { (Au.shout ? Au.shout(x, z, 1.7, 75, 1.4) : 0); EP.fx.subtitle('It stops dead, and turns round on the lead Humvee.', 4); EP.fx.radio('Jeep one: It is coming back at us! Back up, back up!'); return true; }
+    if (type === 'd10wind') { EP.monsters.script(x, 'slam'); const m = (St0() && St0().monsters || []).find((q) => q.id === x); (Au.shout ? Au.shout(m ? m.x : 0, m ? m.z : 0, 1.7, 75, 1.4) : 0); EP.fx.subtitle('It rears up over the lead Humvee and brings its fist down.', 4); return true; }
+    if (type.indexOf('d10punchboom:') === 0) { if (EP.veh.burst) { EP.veh.burst(x, z); EP.veh.fireball(x, z); } Au.explosion(x, z); setTimeout(() => Au.explosion(x, z), 380); Au.thud(x, z, 1); EP.player.shake = Math.max(EP.player.shake || 0, 0.5); EP.fx.radio('Jeep three: It punched jeep one flat. They are gone. Keep shooting!'); return true; }
     if (type.indexOf('d10ajboom:') === 0) { if (EP.veh.burst) { EP.veh.burst(x, z); EP.veh.fireball(x, z); } Au.explosion(x, z); setTimeout(() => Au.explosion(x, z), 380); EP.fx.radio('Jeep one: We lost jeep two. Both of them. Keep going!'); return true; }
-    if (type === 'd10stand') { Au.growl && Au.growl(x, z, 22, 1.2, 4); EP.fx.subtitle('It turns at the end of the road. It is not running any more.', 5); return true; }
-    if (type === 'd10dead') { Au.bell && Au.bell(); EP.fx.subtitle('It goes down and does not get up.', 5); setTimeout(() => EP.fx.radio('Lieutenant Sokolov: Dead? Truly dead. Stay with it. Two of the block guards are coming out with tow jeeps. Jeep three leads you home after.'), 1600); return true; }
+    if (type === 'd10stand') { (Au.shout ? Au.shout(x, z, 1.7, 75, 1.4) : 0); EP.fx.subtitle('It turns at the end of the road. It is not running any more.', 5); return true; }
+    if (type === 'd10dead') { Au.bell && Au.bell(); EP.fx.subtitle('It goes down and does not get up.', 5); setTimeout(() => EP.fx.radio('Lieutenant Sokolov: Dead? Truly dead. Two of the block guards are coming out with tow jeeps for it. We are lighting flares down the road for you: follow them home.'), 1600); return true; }
     if (type === 'd10door') { Au.door(x, z, true); return true; }
     if (type === 'd10tie') { Au.clank && Au.clank(x, z); EP.fx.subtitle('The guard loops a tow rope round its leg and pulls it tight.', 4); return true; }
     if (type === 'd10rope') { Au.door(x, z, false); EP.fx.radio('Block guard: Rope is on. We take it back. Go home, Post 9.'); return true; }

@@ -166,7 +166,7 @@
   C9.fx = (type, x, z) => {
     const Au = EP.audio;
     if (type === 'cullorder') { Au.radioBell && Au.radioBell(); EP.fx.radio('Sector Command: Post 9, your quarantine block is full. The order is four. Walk the cells, find the four most infected, and put them down yourselves. A block guard will cover you. Command will check your choices.'); EP.fx.toast('The block is full: choose the 4 most infected (look at someone in a cell to see their signs), E to take them out, then kill them.', 'warn', 8000); return true; }
-    if (type.indexOf('d8e:') === 0) { const r = +type.slice(4); EP.fx.toast('Escape roll · d8 rolled ' + r + (r === 1 || r === 8 ? ': they are going to run.' : ': they come quietly.'), r === 1 || r === 8 ? 'bad' : '', 3000); return true; }
+    if (type.indexOf('d8e:') === 0) { const r = +type.slice(4); if (r === 1 || r === 8) EP.fx.toast('⚠ WARNING ⚠ This one is going to run!', 'bad', 3200); return true; }
     if (type === 'cullguard') { EP.fx.toast('A quarantine guard falls in behind you.', '', 2200); return true; }
     if (type === 'cullrun') { EP.fx.toast('They are running! Bullets will not stop a runner: catch them and knock them down with the steel baton.', 'bad', 5000); return true; }
     if (type === 'cullko') { Au.thud(x, z, 0.8); EP.fx.toast('Down. Finish it.', 'warn', 2500); return true; }

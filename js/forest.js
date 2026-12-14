@@ -35,10 +35,10 @@
     const edge = new THREE.MeshStandardMaterial({ color: 0x3e3a2a, map: dirtTex, roughness: 1 });
     paleM = new THREE.MeshStandardMaterial({ color: 0xcdc7b8, roughness: 0.95 });
     const pine = (x, z, h) => {
-      A.inst('trunk', G.trunk, G.mats.trunk, x, 0, z, 0, rng.range(0, 6), 0, 1.15, h * 0.45, 1.15);
-      for (let L = 0; L < 2; L++) { const r = (2.0 - L * 0.65) * rng.range(0.92, 1.05); A.inst('cone', G.cone, G.mats.needle, x, h * (0.27 + L * 0.32), z, 0, 0, 0, r, h * (0.55 - L * 0.1), r); }
+      A.inst('trunk', G.trunk, G.mats.trunk, x, 0, z, 0, rng.range(0, 6), 0, 1.15, h * 0.92, 1.15);
+      for (let L = 0; L < 2; L++) { const r = (1.6 - L * 0.55) * rng.range(0.92, 1.05); A.inst('cone', G.cone, G.mats.needle, x, h * (0.36 + L * 0.27), z, 0, rng.range(0, 6.28), 0, r, h * (0.56 - L * 0.18), r); }
     };
-    const fork = X.FORK, far = (x, z) => EP.dist2(x, z, fork[0], fork[1]) > 8.5 && z > 27 && EP.dist2(x, z, X.HAMLET.x, X.HAMLET.z) > 19 && EP.dist2(x, z, X.VILLAGE.x, X.VILLAGE.z) > 24;
+    const fork = X.FORK, far = (x, z) => EP.dist2(x, z, fork[0], fork[1]) > 8.5 && z > 27 && EP.dist2(x, z, X.HAMLET.x, X.HAMLET.z) > 40 && EP.dist2(x, z, X.VILLAGE.x, X.VILLAGE.z) > 24;
     // the dirt: a worn centre on a wider, darker verge; then the two planted rows each side
     [X.TRUNK, X.RIGHT, X.LEFT].forEach((pts, pi) => {
       for (let i = 0; i < pts.length - 1; i++) {
@@ -134,6 +134,33 @@
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.45), new THREE.MeshStandardMaterial({ map: EP.tex.sign(['ОЗЕРКИ · OZERKI'], { bg: '#6a5a2a', fg: '#f0f0e8', size: 56 }) }));
     sign.position.set(H.x + 2.4, 1.6, H.z - 10); scene.add(sign);
     b(0.06, 1.4, 0.06, stick, H.x + 2.4, 0.7, H.z - 10.05);
+    /* Ozerki is a large village: around the old square, two streets of shut log houses, barns, fences and a wooden
+       church with a dome at the top of the village */
+    const paint = [0x4a5a3a, 0x5a3a2a, 0x3a4a5a, 0x6a5a3a], win = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.3 }), trim = new THREE.MeshStandardMaterial({ color: 0xd8d0b8, roughness: 0.9 });
+    const house = (dx, dz, w, d, face, k) => {
+      const cx = H.x + dx, cz = H.z + dz, hh = 2.6;
+      b(w, hh, d, log, cx, hh / 2, cz); A.addCol(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, 'wall');
+      const ridgeAlongX = face === 'n' || face === 's';
+      [-1, 1].forEach((s) => { const r = b(ridgeAlongX ? w + 0.6 : (w * 0.62), 0.12, ridgeAlongX ? d * 0.62 : d + 0.6, roof, cx + (ridgeAlongX ? 0 : s * d * 0.0) + (ridgeAlongX ? 0 : s * w * 0.25), hh + 0.62, cz + (ridgeAlongX ? s * d * 0.25 : 0)); if (ridgeAlongX) r.rotation.x = s * 0.62; else r.rotation.z = -s * 0.62; });
+      // the front: a door, two shuttered windows with painted frames
+      const fx = face === 'e' ? 1 : face === 'w' ? -1 : 0, fz = face === 'n' ? 1 : face === 's' ? -1 : 0, ox = cx + fx * (w / 2 + 0.03), oz = cz + fz * (d / 2 + 0.03), ry = fx ? fx * Math.PI / 2 : fz > 0 ? 0 : Math.PI;
+      const pm = new THREE.MeshStandardMaterial({ color: paint[k % paint.length], roughness: 0.9 });
+      const pl = (pw, ph, m, ax, ay) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), m); q.position.set(ox + (fz ? ax : 0), ay, oz + (fx ? -fx * ax : 0)); q.rotation.y = ry; scene.add(q); return q; };
+      pl(1.0, 1.9, pm, 0, 0.95); [-1, 1].forEach((s) => { pl(0.95, 0.95, trim, s * 1.6, 1.5); pl(0.75, 0.75, win, s * 1.6, 1.5).position.addScaledVector(new THREE.Vector3(fx, 0, fz), 0.005); });
+    };
+    [[-14, 24, 6, 4.8, 's'], [-4, 27, 5.5, 4.6, 's'], [7, 26, 6, 4.8, 's'], [17, 22, 5.5, 4.8, 's'], [-25, 4, 4.8, 6, 'e'], [-23, -10, 4.8, 5.5, 'e'], [-26, 15, 4.8, 6, 'e'],
+      [23, -4, 4.8, 6, 'w'], [25, 9, 4.8, 5.5, 'w'], [15, -15, 5.5, 4.6, 'n'], [-14, -17, 5.5, 4.6, 'n'], [27, 20, 4.8, 5, 'w']].forEach((q, k) => house(q[0], q[1], q[2], q[3], q[4], k));
+    // two barns with their doors hanging
+    [[-31, 25], [31, -14]].forEach(([dx, dz]) => { const cx = H.x + dx, cz = H.z + dz; b(7, 3.6, 5, log, cx, 1.8, cz); A.addCol(cx - 3.5, cx + 3.5, cz - 2.5, cz + 2.5, 'wall'); const r = b(7.6, 0.14, 5.8, roof, cx, 4.0, cz); r.rotation.x = 0.05; });
+    // the church: a log nave, a bell tower and an onion dome with a leaning cross
+    { const cx = H.x - 2, cz = H.z + 34; b(6, 4.2, 9, log, cx, 2.1, cz); A.addCol(cx - 3, cx + 3, cz - 4.5, cz + 4.5, 'wall');
+      [-1, 1].forEach((s) => { const r = b(3.8, 0.14, 9.6, roof, cx + s * 1.6, 4.9, cz); r.rotation.z = -s * 0.6; });
+      b(2.6, 4.0, 2.6, log, cx, 6.0, cz - 3.2); const dome = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 10), new THREE.MeshStandardMaterial({ color: 0x3a5a4a, metalness: 0.4, roughness: 0.5 })); dome.scale.set(1, 1.35, 1); dome.position.set(cx, 8.6, cz - 3.2); scene.add(dome);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.0, 8), dome.material); cone.position.set(cx, 10.4, cz - 3.2); scene.add(cone);
+      const cr = b(0.08, 1.4, 0.08, stick, cx, 11.5, cz - 3.2); cr.rotation.z = 0.25; const cb = b(0.7, 0.08, 0.08, stick, cx + 0.1, 11.7, cz - 3.2); cb.rotation.z = 0.25;
+      b(1.4, 2.2, 0.06, new THREE.MeshStandardMaterial({ color: 0x1a1210 }), cx, 1.1, cz - 4.53); }
+    // broken picket fences along the streets
+    for (let k = 0; k < 26; k++) { const a = k / 26 * Math.PI * 2, r = 31 + (k % 3); if (Math.abs(Math.sin(a)) < 0.25 && Math.cos(a) < 0) continue; if (k % 4 === 3) continue; const px = H.x + Math.cos(a) * r, pz = H.z + Math.sin(a) * r; if (pz < H.z - 26 && Math.abs(px - H.x) < 8) continue; const f2 = b(3.2, 0.9, 0.06, stick, px, 0.5, pz); f2.rotation.y = -a + Math.PI / 2; f2.rotation.z = (k % 5) * 0.06; }
   }
 
   // ---------------------------------------------------------------- update (client only)

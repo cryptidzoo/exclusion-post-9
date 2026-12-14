@@ -430,16 +430,79 @@
       o.connect(f); f.connect(g); g.connect(sp.node); env(g, st, 0.02, 0.5, l * 0.5, 0.2, l * 0.4); o.start(st); o.stop(st + l + 0.1);
     }
   }
-  function scream(x, z, vol) {
+  function scream(x, z, vol, pm) {
     if (!ctx) return; const t = ctx.currentTime; const sp = spatial(x, z, vol || 0.8, 90);
     for (let i = 0; i < 3; i++) {
       const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(); o.type = 'sawtooth';
-      const b = 700 + i * 413 + Math.random() * 80;
+      const b = (700 + i * 413 + Math.random() * 80) * (pm || 1);
       o.frequency.setValueAtTime(b, t); o.frequency.linearRampToValueAtTime(b * 1.6, t + 0.4); o.frequency.linearRampToValueAtTime(b * 0.8, t + 1.6);
       const v = ctx.createOscillator(), vg = ctx.createGain(); v.frequency.value = 7 + i; vg.gain.value = 40; v.connect(vg); vg.connect(o.frequency); v.start(t); v.stop(t + 2);
       f.type = 'bandpass'; f.frequency.value = b * 1.2; f.Q.value = 3;
       o.connect(f); f.connect(g); g.connect(sp.node); env(g, t, 0.05, 0.28, 0.5, 0.12, 1.0); o.start(t); o.stop(t + 2);
     }
+  }
+  /* a shout: one huge ragged barked vowel, "HAAH!", out of a chest the size of a truck. Big ones (the mega) drop
+     deep with a boom under it; the spider's is higher, rasping and chattering */
+  let _curve = null;
+  function shout(x, z, vol, pitch, len) {
+    if (!ctx) return; const t = ctx.currentTime; const sp = spatial(x, z, vol || 1.2, 110); if (sp.vol < 0.01) return;
+    const p = (pitch || 110) * (0.92 + Math.random() * 0.16); len = (len || 0.9) * (0.85 + Math.random() * 0.3);
+    if (!_curve) { _curve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const v = i / 512 - 1; _curve[i] = Math.tanh(v * 4); } }
+    const out = ctx.createGain(); out.connect(sp.node); env(out, t, 0.02, 1.0, len * 0.35, 0.5, len * 0.65);
+    const sh = ctx.createWaveShaper(); sh.curve = _curve;
+    const voices = [0, 1].map((k) => { const o = ctx.createOscillator(); o.type = 'sawtooth'; const f0 = p * (k ? 1.012 : 1); o.frequency.setValueAtTime(f0 * 1.25, t); o.frequency.exponentialRampToValueAtTime(f0, t + 0.12); o.frequency.exponentialRampToValueAtTime(f0 * 0.62, t + len); o.connect(sh); return o; });
+    const n = noise(), ng = ctx.createGain(); ng.gain.value = 0.35; n.connect(ng); ng.connect(sh);
+    // the vowel: open "a", then closing as it dies
+    const fs = [[760, 5, 1.3], [1250, 7, 0.8], [2600, 9, 0.35]].map(([fr, q, gv]) => { const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(fr, t); f.frequency.linearRampToValueAtTime(fr * 0.7, t + len); f.Q.value = q; const g = ctx.createGain(); g.gain.value = gv; sh.connect(f); f.connect(g); g.connect(out); return f; });
+    void fs;
+    // a chattering tremolo for the spider (high pitch), a deep boom for the big ones
+    if (p > 150) { const tr = ctx.createOscillator(), tg = ctx.createGain(); tr.type = 'square'; tr.frequency.value = 32; tg.gain.value = 0.45; tr.connect(tg); tg.connect(out.gain); tr.start(t); tr.stop(t + len + 0.3); }
+    else { const lo = ctx.createOscillator(), lg = ctx.createGain(), lf = ctx.createBiquadFilter(); lo.type = 'sawtooth'; lo.frequency.setValueAtTime(p * 0.5, t); lo.frequency.exponentialRampToValueAtTime(p * 0.3, t + len); lf.type = 'lowpass'; lf.frequency.value = 180; lg.gain.value = 1.1; lo.connect(lf); lf.connect(lg); lg.connect(out); lo.start(t); lo.stop(t + len + 0.3); }
+    voices.forEach((o) => { o.start(t); o.stop(t + len + 0.3); }); n.start(t); n.stop(t + len + 0.3);
+  }
+  /* a groan: a long, low, wavering moan through a half-open throat, "uuhhhoooh", like something in pain that has
+     forgotten how to speak. Pitch sags, catches and wobbles; breath hisses under it */
+  function groan(x, z, pitch, vol, len) {
+    if (!ctx) return; const t = ctx.currentTime; const sp = spatial(x, z, vol || 0.7, 60); if (sp.vol < 0.01) return;
+    const p = (pitch || 95) * (0.85 + Math.random() * 0.3); len = (len || 1.8) * (0.8 + Math.random() * 0.5);
+    const out = ctx.createGain(); out.connect(sp.node); env(out, t, len * 0.18, 0.9, len * 0.4, 0.55, len * 0.42);
+    const o = ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(p, t); o.frequency.linearRampToValueAtTime(p * 1.18, t + len * 0.3); o.frequency.linearRampToValueAtTime(p * 0.9, t + len * 0.55);
+    o.frequency.linearRampToValueAtTime(p * 1.05, t + len * 0.7); o.frequency.linearRampToValueAtTime(p * 0.68, t + len);
+    const wb = ctx.createOscillator(), wg = ctx.createGain(); wb.frequency.value = 4 + Math.random() * 2.5; wg.gain.value = p * 0.05; wb.connect(wg); wg.connect(o.frequency);
+    const n = noise(), ng = ctx.createGain(); ng.gain.value = 0.25;
+    // a catch in the throat partway through
+    const cut = t + len * (0.35 + Math.random() * 0.25), src = ctx.createGain(); src.gain.setValueAtTime(1, t); src.gain.setValueAtTime(0.15, cut); src.gain.setValueAtTime(1, cut + 0.07);
+    o.connect(src); n.connect(ng); ng.connect(src);
+    // "oo" sliding to "oh" and back: the formants move slowly
+    [[300, 520, 7, 1.6], [870, 1000, 9, 0.6], [2300, 2400, 10, 0.18]].forEach(([a, b, q, gv]) => {
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(a, t); f.frequency.linearRampToValueAtTime(b, t + len * 0.5); f.frequency.linearRampToValueAtTime(a * 0.9, t + len);
+      const g = ctx.createGain(); g.gain.value = gv; src.connect(f); f.connect(g); g.connect(out);
+    });
+    const lo = ctx.createOscillator(), lf = ctx.createBiquadFilter(), lg = ctx.createGain(); lo.type = 'triangle'; lo.frequency.value = p * 0.5; lf.type = 'lowpass'; lf.frequency.value = 140; lg.gain.value = 0.5; lo.connect(lf); lf.connect(lg); lg.connect(out);
+    [o, wb, lo].forEach((q) => { q.start(t); q.stop(t + len + 0.4); }); n.start(t); n.stop(t + len + 0.4);
+  }
+  /* what each kind of monster sounds like: the small ones growl or scream, the large ones scream, the mega and
+     the spider shout */
+  const SMALL_V = ['mutant', 'brood', 'crawler', 'husk', 'screamer', 'mimic', 'stalker'];
+  function voice(type, x, z, pitch) {
+    if (type === 'mega') return shout(x, z, 1.7, 78, 1.3);
+    if (type === 'spider') return shout(x, z, 1.4, 190, 0.8);
+    const r = Math.random();
+    if (SMALL_V.indexOf(type) >= 0) { // groans most of the time while they wander (Julian), growls and screams between
+      if (r < 0.45) return groan(x, z, (pitch || 80) * 1.1, 0.6, type === 'crawler' ? 1.1 : 1.8);
+      return r < 0.75 ? growl(x, z, (pitch || 80) * (0.85 + Math.random() * 0.3), 0.6, type === 'crawler' ? 0.5 : 1.0) : scream(x, z, 0.45, 0.85 + Math.random() * 0.35);
+    }
+    if (r < 0.4) return groan(x, z, 62, 0.9, 2.4); // the large ones: deep groans, barked shouts, screams
+    if (r < 0.7) return shout(x, z, 1.2, 95, 1.0);
+    return scream(x, z, 0.85, 0.55 + Math.random() * 0.12);
+  }
+  // the shout when one of them goes for someone
+  function attackShout(type, x, z) {
+    if (type === 'mega') return shout(x, z, 1.8, 72, 1.2);
+    if (type === 'spider') return shout(x, z, 1.5, 200, 0.7);
+    if (SMALL_V.indexOf(type) >= 0) return shout(x, z, 0.85, 135 + Math.random() * 40, 0.6);
+    return shout(x, z, 1.2, 100, 0.9);
   }
   function explosion(x, z) {
     if (!ctx) return; const t = ctx.currentTime; const sp = spatial(x, z, 1.2, 90);
@@ -589,5 +652,5 @@
       n.connect(f); f.connect(g); g.connect(sp.node); const t0 = t + 0.15 + k * 0.22; env(g, t0, 0.004, 0.5, 0.05, 0.02, 0.06); n.start(t0); n.stop(t0 + 0.2);
     }
   }
-  EP.audio = { clip, preloadClip, whistle, woodKnock, gasp, sob, footfall, rifleShot, cabinet, lever, saw, squelch, glassClink, pump, conveyor, hiss, chime, bagRustle, eat, murmur, radioBell, clank, buzz, bigSwitch, hatch, glass, glassHit, rip, scribble, bark, slide, clang, setStatic, swing, nail, clunk, pour, paper, engine, init, setVolume, setAmbience, shot, click, reload, empty, metal, door, thud, stamp, knock, step, growl, scream, explosion, hurt, thunder, radio, whisper, sting, bell, siren, drink, lighter, buy, tick, setGeiger, setHeart, get ready() { return !!ctx; } };
+  EP.audio = { clip, preloadClip, whistle, woodKnock, gasp, sob, footfall, rifleShot, cabinet, lever, saw, squelch, glassClink, pump, conveyor, hiss, chime, bagRustle, eat, murmur, radioBell, clank, buzz, bigSwitch, hatch, glass, glassHit, rip, scribble, bark, slide, clang, setStatic, swing, nail, clunk, pour, paper, engine, init, setVolume, setAmbience, shot, click, reload, empty, metal, door, thud, stamp, knock, step, growl, groan, scream, shout, voice, attackShout, explosion, hurt, thunder, radio, whisper, sting, bell, siren, drink, lighter, buy, tick, setGeiger, setHeart, get ready() { return !!ctx; } };
 })(window.EP);

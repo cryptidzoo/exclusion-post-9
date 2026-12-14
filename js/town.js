@@ -396,15 +396,15 @@
     if (type === 'twattach') { Au.metal(x, z, 0.3); return true; }
     if (type === 'twsealed') { Au.chime(); EP.fx.toast('Spot sealed: the tip glows green.', 'good', 2200); return true; }
     if (type === 'twall') { Au.bell(); EP.fx.toast('All six sealed.', 'good', 2500); setTimeout(() => { Au.sting(); EP.fx.radio('Lieutenant Sokolov: Six green lights. Good. Now listen to me: the patrol post north of Kamenka just went quiet. Something big is moving through the trees toward you. Do not fight it. RUN. Back down the trail, through the side door. Now!'); }, 1500); return true; }
-    if (type === 'twchase') { Au.growl(x, z, 20, 1.8, 3.5); Au.explosion && Au.explosion(x, z, 0.25); EP.fx.subtitle('Trees crack and fall behind the village. It is coming.', 3.5); EP.player.shake = Math.max(EP.player.shake || 0, 0.4); EP.fx.toast('RUN! Down the trail to the base!', 'bad', 5000); return true; }
+    if (type === 'twchase') { (Au.shout ? Au.shout(x, z, 1.7, 75, 1.4) : 0); Au.explosion && Au.explosion(x, z, 0.25); EP.fx.subtitle('Trees crack and fall behind the village. It is coming.', 3.5); EP.player.shake = Math.max(EP.player.shake || 0, 0.4); EP.fx.toast('RUN! Down the trail to the base!', 'bad', 5000); return true; }
     if (type === 'twroar') {
       const v = EP.monsters.script(x, 'roar'); void v; const m = (T8.S() && T8.S().monsters || []).find((q) => q.id === x);
-      const mx = m ? m.x : -8, mz = m ? m.z : 30; Au.growl(mx, mz, 24, 1.9, 4.2); setTimeout(() => Au.growl(mx, mz, 18, 1.6, 2.5), 1600);
+      const mx = m ? m.x : -8, mz = m ? m.z : 30; (Au.shout ? Au.shout(mx, mz, 1.7, 75, 1.4) : 0); setTimeout(() => (Au.shout ? Au.shout(mx, mz, 1.7, 75, 1.4) : 0), 1600);
       EP.player.shake = Math.max(EP.player.shake || 0, 0.7); EP.fx.subtitle('It stops at the wire and roars at you.', 4); return true;
     }
     if (type === 'twturn') { EP.fx.subtitle('Then it turns its back on you and goes back into the trees.', 4); return true; }
     if (type === 'twdone') { Au.bell(); EP.fx.radio('Lieutenant Sokolov: …It is gone. Kamenka is sealed and you are all alive. Back to the window, Post 9: there are still people waiting.'); return true; }
-    if (type === 'qzbreach') { Au.siren(); Au.growl(x, z, 6, 1.2, 2); EP.fx.toast('They are through the quarantine fence! Some are going for the cells!', 'bad', 5000); return true; }
+    if (type === 'qzbreach') { Au.siren(); (Au.shout ? Au.shout(x, z, 1.7, 75, 1.4) : 0); EP.fx.toast('They are through the quarantine fence! Some are going for the cells!', 'bad', 5000); return true; }
     if (/^qfree\d$/.test(type)) {
       const n = +type.slice(5), cl = EP.worldExtra.CELLS[x | 0];
       Au.thud(cl ? cl.wallX : 0, cl ? cl.cz : 0, 1); Au.scream(cl ? cl.wallX : 0, cl ? cl.cz : 0);

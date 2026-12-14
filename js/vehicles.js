@@ -28,10 +28,22 @@
      run-flat tyres, a four-door armoured cab built from panels (so the driver sees a cockpit, not the inside of a
      box), a roof hatch with a rotating gun shield, and an M2 .50 calibre on its cradle. The userData keeps the same
      parts the rest of the game drives: body, tur (turret yaw), pitchG (gun pitch), flash, fire, wheel. */
+  // sand and dust on the tan paint: grime gathered low, scuffs and streaks, a little rust at the edges
+  let _dust = null;
+  function dustTex() {
+    if (_dust) return _dust;
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = EP.RNG(3311);
+    g.fillStyle = '#e8e0d0'; g.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 500; k++) { const x = r.range(0, 256), y = r.range(0, 256), rr = r.range(2, 14); g.fillStyle = 'rgba(' + (r.range(0, 1) < 0.6 ? '150,125,90' : '255,250,235') + ',' + r.range(0.04, 0.16) + ')'; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); }
+    for (let k = 0; k < 60; k++) { const x = r.range(0, 256); g.strokeStyle = 'rgba(110,90,60,' + r.range(0.06, 0.18) + ')'; g.lineWidth = r.range(1, 4); g.beginPath(); g.moveTo(x, r.range(0, 120)); g.lineTo(x + r.range(-4, 4), r.range(140, 256)); g.stroke(); }
+    const gr = g.createLinearGradient(0, 150, 0, 256); gr.addColorStop(0, 'rgba(120,96,64,0)'); gr.addColorStop(1, 'rgba(120,96,64,0.35)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    _dust = new THREE.CanvasTexture(c); _dust.encoding = THREE.sRGBEncoding; _dust.wrapS = _dust.wrapT = THREE.RepeatWrapping; return _dust;
+  }
   function jeepModel(lead) {
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body); g.userData.noTop = true; /* moves: never a table */
     const M = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.7 }, o || {}));
-    const tan = M(lead ? 0xb09466 : 0xc2a676, { roughness: 0.68, metalness: 0.12 }), tanD = M(lead ? 0x9a8058 : 0xa88f62, { roughness: 0.75, metalness: 0.1 });
+    const dust = dustTex();
+    const tan = M(lead ? 0xc8a878 : 0xd8bc8a, { roughness: 0.78, metalness: 0.08, map: dust }), tanD = M(lead ? 0xae9064 : 0xbca070, { roughness: 0.82, metalness: 0.06, map: dust });
     const dark = M(0x1c1d1a, { roughness: 0.85 }), steel = M(0x2e302e, { metalness: 0.75, roughness: 0.38 }), gunM = M(0x262826, { metalness: 0.8, roughness: 0.32 });
     const glass = M(0x3a4a50, { transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.3 }), olive = M(0x4a5236, { roughness: 0.6 }), brass = M(0xb08a3a, { metalness: 0.7, roughness: 0.35 });
     const bx = (w, h, d, m, x, y, z, p) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); (p || body).add(b); return b; };
@@ -74,7 +86,9 @@
     [[-0.45, -0.05], [0.45, -0.05], [-0.45, -1.05], [0.45, -1.05]].forEach(([x, z]) => { bx(0.55, 0.12, 0.55, olive, x, 1.08, z); bx(0.55, 0.5, 0.1, olive, x, 1.35, z - 0.28); });
     // run-flat tyres with geared hubs
     [[-0.95, 1.5], [0.95, 1.5], [-0.95, -1.45], [0.95, -1.45]].forEach(([x, z]) => {
-      const w = cy(0.46, 0.38, dark, x, 0.46, z, body, 18); w.rotation.z = Math.PI / 2;
+      const w = cy(0.4, 0.34, dark, x, 0.46, z, body, 24); w.rotation.z = Math.PI / 2;
+      [-1, 1].forEach((sd) => { const t = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.1, 10, 28), dark); t.position.set(x + sd * 0.08, 0.46, z); t.rotation.y = Math.PI / 2; body.add(t); });
+      for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; const tb = bx(0.24, 0.03, 0.08, M(0x141513, { roughness: 0.95 }), x, 0.46 + Math.sin(a) * 0.445, z + Math.cos(a) * 0.445); tb.rotation.x = -a; tb.rotation.y = (k % 2 ? 0.25 : -0.25); }
       const h = cy(0.24, 0.4, tanD, x, 0.46, z, body, 10); h.rotation.z = Math.PI / 2;
       const hb = cy(0.1, 0.44, steel, x, 0.46, z, body, 8); hb.rotation.z = Math.PI / 2;
       for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; bx(0.42, 0.06, 0.06, dark, x, 0.46 + Math.sin(a) * 0.38, z + Math.cos(a) * 0.38).rotation.x = -a; }
@@ -90,6 +104,9 @@
       fp(0.5, -0.4); fp(0.5, 0.4); bx(0.32, 0.24, 0.05, shield, 0, 0.32, 0.52, tur).rotation.x = -0.12;
       [-1, 1].forEach((sd) => { const wg = bx(0.05, 0.56, 0.6, shield, sd * 0.7, 0.1, 0.25, tur); wg.rotation.y = sd * 0.5; });
       [-0.4, 0.4].forEach((x) => bx(0.14, 0.08, 0.02, glass, x, 0.3, 0.53, tur));
+      // the armoured box the gunner stands in: tall plates with thick bullet-proof windows, as on the picture
+      const gpk = (w, x, z, ry) => { const pg = new THREE.Group(); pg.position.set(x, 0.62, z); pg.rotation.y = ry; tur.add(pg); bx(w, 0.08, 0.06, shield, 0, -0.17, 0, pg); bx(w, 0.06, 0.06, shield, 0, 0.2, 0, pg); bx(0.06, 0.42, 0.06, shield, -w / 2 + 0.03, 0, 0, pg); bx(0.06, 0.42, 0.06, shield, w / 2 - 0.03, 0, 0, pg); bx(w - 0.1, 0.3, 0.04, glass, 0, 0.01, 0, pg); };
+      gpk(0.95, 0, 0.5, 0); gpk(0.6, -0.62, 0.15, Math.PI / 2 + 0.5); gpk(0.6, 0.62, 0.15, -Math.PI / 2 - 0.5); gpk(0.7, -0.55, -0.35, Math.PI / 2); gpk(0.7, 0.55, -0.35, -Math.PI / 2);
       cy(0.06, 0.55, steel, 0, -0.2, 0.05, tur, 8); }
     const pitchG = new THREE.Group(); pitchG.position.set(0, 0.06, 0.05); tur.add(pitchG);
     // M2 .50: receiver, perforated barrel jacket, long barrel, flash hider, spade grips, feed cover, ammo can and belt
@@ -235,7 +252,7 @@
     if (vs.ex === 1 && mine.some((j) => j.x > GATE.x + 1.5)) {
       vs.ex = 2; vs.et = 0; vs.ai = { x: 54, z: -13.5, ry: Math.PI / 2, wp: 1, hp: 1, spd: 0, gy: 0, f: 0, cd: 0 }; A.fx('expgo', 54, -13);
       // two of your own hired guards crew the lead jeep (the motor pool guard last); they leave the base with it
-      const pick = w.guards.filter((g) => g.slot !== 0).slice(0, 2); if (pick.length < 2) { const g0 = w.guards.find((g) => g.slot === 0); if (g0) pick.push(g0); }
+      const pick = w.guards.filter((g) => g.slot !== 0 && !g.base).slice(0, 2); if (pick.length < 2) { const g0 = w.guards.find((g) => g.slot === 0 && !g.base); if (g0) pick.push(g0); } if (pick.length < 2) w.guards.filter((g) => g.base && pick.indexOf(g) < 0).slice(0, 2 - pick.length).forEach((g) => pick.push(g));
       w.guards = w.guards.filter((g) => pick.indexOf(g) < 0); vs.crew = pick.length; A.fx('expcrew' + vs.crew, 0, 0);
       // a guard rides with a lone player: if they took the gun, he drives; if they drive, he takes the gun
     }
@@ -246,7 +263,7 @@
       if (d < 3) lead.wp = Math.min(lead.wp + 1, ROUTE.length - 1);
       lead.ry = EP.angLerp(lead.ry, Math.atan2(dx, dz), Math.min(1, dt * 2)); lead.x += Math.sin(lead.ry) * lead.spd * dt; lead.z += Math.cos(lead.ry) * lead.spd * dt;
       // the changed come out of the trees along the way, a few at a time
-      if (vs.ex === 2 && lead.wp >= 2 && !(vs.wave & (1 << lead.wp)) && lead.wp < MEGA_AT) { vs.wave = (vs.wave || 0) | (1 << lead.wp); for (let k = 0; k < 3; k++) { const a = k * 2.1 + lead.wp; EP.monsters.spawn(w, 'mutant', lead.x + Math.cos(a) * 20, lead.z + Math.sin(a) * 20); } A.fx('expwave', lead.x, lead.z); }
+      if (vs.ex === 2 && lead.wp >= 2 && !(vs.wave & (1 << lead.wp)) && lead.wp < MEGA_AT) { vs.wave = (vs.wave || 0) | (1 << lead.wp); /* deeper into the redwoods more of them come out from between the trunks, and the large ones with them */ const n = 3 + Math.max(0, lead.wp - 3); for (let k = 0; k < n; k++) { const a = k * 2.1 + lead.wp, rr = 18 + (k % 3) * 3; EP.monsters.spawn(w, k % 3 === 2 ? 'brood' : 'mutant', lead.x + Math.cos(a) * rr, lead.z + Math.sin(a) * rr); } if (lead.wp >= 4) { const sd = lead.wp % 2 ? 1 : -1, wpn = ROUTE[Math.min(lead.wp + 1, ROUTE.length - 1)], dx2 = wpn[0] - lead.x, dz2 = wpn[1] - lead.z, l2 = Math.hypot(dx2, dz2) || 1; EP.monsters.spawn(w, 'hulk', lead.x + dx2 / l2 * 12 - dz2 / l2 * 16 * sd, lead.z + dz2 / l2 * 12 + dx2 / l2 * 16 * sd); } A.fx('expwave', lead.x, lead.z); }
       if (vs.ex === 2 && lead.wp > MEGA_AT) { vs.ex = 3; vs.et = 0; A.fx('expstop', lead.x, lead.z); }
       if (!lead.dead) aiGun(w, vs, lead, dt, A);
       if (vs.ex === 3 && vs.et > 4 && !vs.megaId) {
@@ -345,6 +362,7 @@
     let [x, z] = EP.world.collide(jx + Math.cos(ry) * (side || 1.5) * -1, jz + Math.sin(ry) * (side || 1.5), 0.35);
     P.x = x; P.z = z; P.y = EP.world.heightAt(x, z, 0); P.veh = null; EP.audio.door(jx, jz, false);
   };
+  V.forceOut = () => { const P = EP.player; if (P.veh) { V.exit(); if (EP.audio.engine) EP.audio.engine(false); } };
   // presence: [jeep, role, ry*100, gun yaw*100, gun pitch*100]
   V.presence = () => { const v = EP.player.veh; return v ? [v.i, v.role, Math.round(v.ry * 100), Math.round(v.gy * 100), Math.round(v.gp * 100)] : 0; };
   // called by the player update in place of walking
@@ -500,7 +518,7 @@
     if (type === 'expgo') { A.engine && A.engine(true); EP.fx.toast('The lead jeep pulls out ahead of you. Keep up with it.', '', 3500); return true; }
     if (type === 'expwave') { A.growl(x, z, 1, 1.0, 1.5); EP.fx.toast('Movement in the trees!', 'bad', 2000); return true; }
     if (type === 'expstop') { EP.fx.radio('Lead jeep: Stopping. Something in the trees. Something big. Contact left!'); return true; }
-    if (type === 'expmega') { A.sting(); A.growl(x, z, 18, 1.6, 3); return true; }
+    if (type === 'expmega') { A.sting(); (A.shout ? A.shout(x, z, 1.8, 75, 1.5) : A.growl(x, z, 18, 1.6, 3)); return true; }
     if (type === 'expwind') { EP.monsters.script(x, 'slam'); const v = R && R.ai; A.growl(v ? v.position.x : 0, v ? v.position.z : 0, 18, 1.7, 3.2); EP.fx.subtitle('It rises up over the lead jeep and locks its fists together over its head…', 2.5); return true; }
     if (/^expcrew\d$/.test(type)) { const n = +type.slice(7); EP.fx.toast(n === 2 ? 'Two of your hired guards crew the lead jeep: one at the wheel, one on the .50 cal.' : n === 1 ? 'One of your hired guards rides in the lead jeep, with a Command soldier.' : 'No hired guards to spare: two Command soldiers crew the lead jeep.', '', 5000); return true; }
     if (/^expcrewdead\d$/.test(type)) { const n = +type.slice(11); setTimeout(() => EP.fx.toast(n === 2 ? 'Both of your guards in the lead jeep are dead. They will not be coming back to the base.' : 'Your guard in the lead jeep is dead. He will not be coming back to the base.', 'bad', 6000), 2200); return true; }

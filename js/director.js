@@ -23,34 +23,35 @@
   function freshQ() { return { lv: 0, fuel: 100, br: [0, 0], bo: 0, ra: 0 }; }
   function blockOn(w) { const q = w && w.qb; return !!q && !!q.lv && q.fuel > 0 && q.br[0] >= 3 && q.br[1] >= 3 && !!q.ra; }
   function init(w) { Object.assign(w, { qb: freshQ(), cell: [], esc: [], mail: [], uv: 0, pistolTaken: 0, sc: '', scT: 0, lt: null, ans: -1, grid: { q: 0, gate: 0, v: [0, 0, 0], done: 0, spawned: 0 }, flags: {}, rules: 1, mailT: 0, escOpen: {} }); }
-  function ensure(w) { if (EP.lab) EP.lab.ensure(w); if (EP.veh) EP.veh.ensure(w); if (EP.ps) EP.ps.ensure(w); if (EP.town) EP.town.ensure(w); if (EP.cull) EP.cull.ensure(w); if (EP.d10) EP.d10.ensure(w); if (!w.cell) init(w); if (!w.qb) w.qb = freshQ(); if (!w.rc) w.rc = { q: 0, sw: [0, 0, 0, 0, 0], done: 0, sp: 0 }; }
+  function ensure(w) { if (EP.lab) EP.lab.ensure(w); if (EP.veh) EP.veh.ensure(w); if (EP.ps) EP.ps.ensure(w); if (EP.rb) EP.rb.ensure(w); if (EP.town) EP.town.ensure(w); if (EP.cull) EP.cull.ensure(w); if (EP.d10) EP.d10.ensure(w); if (!w.cell) init(w); if (!w.qb) w.qb = freshQ(); if (!w.rc) w.rc = { q: 0, sw: [0, 0, 0, 0, 0], done: 0, sp: 0 }; }
   let A = null; // the game's host helpers
-  function bind(api) { A = api; if (EP.ps) EP.ps.bind(api); if (EP.town) EP.town.bind(api); if (EP.cull) EP.cull.bind(api); if (EP.d10) EP.d10.bind(api); }
+  function bind(api) { A = api; if (EP.ps) EP.ps.bind(api); if (EP.rb) EP.rb.bind(api); if (EP.town) EP.town.bind(api); if (EP.cull) EP.cull.bind(api); if (EP.d10) EP.d10.bind(api); }
   const near = (w, x, z, r) => A.players().some((p) => p.alive && !p.ug && EP.dist2(p.x, p.z, x, z) < r);
   function ltSpawn(w, x, z) { w.lt = { x, z, ry: 0, mv: 0, path: [] }; }
   function ltGo(w, pts) { if (w.lt) w.lt.path = pts.map((p) => p.slice()); }
   function ltArrived(w) { return w.lt && !w.lt.path.length; }
-  function moveAlong(o, dt, sp) {
+  function moveAlong(o, dt, sp, nav) {
     const t = o.path[0]; if (!t) { o.mv = 0; return true; }
     const dx = t[0] - o.x, dz = t[1] - o.z, d = Math.hypot(dx, dz);
-    if (d < 0.2) { o.path.shift(); return !o.path.length; }
+    if (d < 0.2) { o.path.shift(); o.nav = null; return !o.path.length; }
+    if (nav && EP.world.navStep) { o.mv = 1; if (EP.world.navStep(o, t[0], t[1], sp, dt) < 0.2) { o.path.shift(); o.nav = null; return !o.path.length; } return false; } // guards walk round walls (Julian)
     const st = Math.min(d, sp * dt); o.x += dx / d * st; o.z += dz / d * st; o.ry = EP.angLerp(o.ry || 0, Math.atan2(dx, dz), Math.min(1, dt * 8)); o.mv = 1;
     return false;
   }
   function windowSeg() { return EP.world.segments.find((s) => s.kind === 'window'); }
 
-  // ---- night duties: instead of just waiting for dawn, three chores a night (different every day)
+  // ---- daily checks: three chores during every shift (different every day), each one left undone costs 10 coins
   const DUTY = [
     { k: 'posts', name: 'Check the four corner posts of the yard fence', hint: 'the four corners of the yard', pts: [[-24.4, 0, -20.4], [24.4, 0, -20.4], [24.4, 0, 20.4], [-24.4, 0, 20.4]] },
     { k: 'gens', name: 'Read the three generator gauges', hint: 'the generator shed', pts: [[6.95, 0, 18.4], [10.35, 0, 18.4], [13.75, 0, 18.4]] },
-    { k: 'radio', name: 'Radio the night report to Sector Command', hint: 'the radio tower, between the two radios', pts: [[-2.9, 0, 19.2]] },
+    { k: 'radio', name: 'Radio the daily report to Sector Command', hint: 'the radio tower, between the two radios', pts: [[-2.9, 0, 19.2]] },
     { k: 'gates', name: 'Check the padlocks on the yard gate and the east gate', hint: 'the yard gate (west) and the east gate', pts: [[-25.0, 0, 16.0], [25.0, 0, 3.2]] },
-    { k: 'block', name: 'Sign the night log at the quarantine block', hint: 'beside the block door', pts: [[-21.4, 0, 27.3]] },
+    { k: 'block', name: 'Sign the daily log at the quarantine block', hint: 'beside the block door', pts: [[-21.4, 0, 27.3]] },
     { k: 'kennel', name: 'Top up the dogs\' water at the kennel', hint: 'the kennel by the block', pts: [[-15.0, 0, 30.3]] },
     { k: 'lab', name: 'Check on the specimen in the research lab', hint: 'upstairs in the lab, across the road', pts: [[-40.8, 3.2, -1.9]] }
   ];
   const DPTS = []; DUTY.forEach((d, di) => d.pts.forEach((p, pi) => DPTS.push({ di, pi, x: p[0], y: p[1], z: p[2] })));
-  const DUTY_PAY = 10;
+  const DUTY_PAY = 10, DUTY_BONUS = 20;
   function pickDuties(w) {
     if (w.day <= 1) return [0, 1, 2];
     const r = EP.RNG(EP.hash(w.seed, 'duty', w.day)), pool = DUTY.map((d, i) => i), out = [];
@@ -60,21 +61,27 @@
   const dutyDone = (w, di) => DPTS.every((p, i) => p.di !== di || ((w.duty.d >> i) & 1));
   function onPhase(w, ph) {
     ensure(w);
-    if (ph === 'night') w.duty = { k: pickDuties(w), d: 0, all: 0 };
-    if (ph === 'dawn' && w.duty) {
-      const miss = w.duty.k.filter((di) => !dutyDone(w, di)).length;
-      if (miss) { w.money = Math.max(0, w.money - miss * DUTY_PAY); A.fx('dutymiss:' + miss, 0, 0); }
-      w.duty = null;
+    if (ph === 'day') w.duty = { k: pickDuties(w), d: 0, all: 0 };
+    if (ph === 'dawn') {
+      if (w.duty) {
+        const miss = w.duty.k.filter((di) => !dutyDone(w, di)).length;
+        if (miss) { w.money = Math.max(0, w.money - miss * DUTY_PAY); A.fx('dutymiss:' + miss, 0, 0); }
+        w.duty = null;
+      }
+      // at closing time the guards lock anyone still outside into the cell
+      w.esc.forEach((e) => { if (!e.kill && w.cell.length < CAP) w.cell.push({ i: e.i, day: e.day, k: e.k, seat: e.seat >= 0 ? e.seat : freeSeat(w) }); });
+      w.esc = []; w.guards.forEach((g) => { if (g.task) { g.task = null; g.path = []; g.moving = 0; } });
     }
     if (ph === 'brief') {
       // citizens who were held for more than a day are transferred out; the cell keeps the rest
       w.cell = w.cell.filter((c) => c.day >= w.day - 1 && !c.gone);
-      w.esc = []; w.flags = {}; w.sc = ''; w.lt = null; w.mail = []; w.ans = -1; w.escOpen = {};
+      w.esc = []; w.duty = null; w.flags = {}; w.sc = ''; w.lt = null; w.mail = []; w.ans = -1; w.escOpen = {};
       // the block's breakers and radio are reset every morning; its generator keeps its fuel
       w.qb.br = [0, 0]; w.qb.bo = 0; w.qb.ra = 0; w.turnQ = [];
       if (EP.lab) EP.lab.onBrief(w);
       if (EP.veh) EP.veh.onBrief(w);
       if (EP.ps) EP.ps.onBrief(w);
+      if (EP.rb) EP.rb.onBrief(w);
       if (EP.town) EP.town.onBrief(w);
       if (EP.cull) EP.cull.onBrief(w);
       if (EP.d10) EP.d10.onBrief(w);
@@ -83,14 +90,8 @@
       if (EP.days.mailDay(w.day)) { w.mail = EP.story.mailFor(w.seed, w.day).map((p) => ({ id: p.id, st: 'g' })); w.mailT = 9; A.fx('mail', 26, 8); }
       if (EP.days.get(w.day).radioComplex && !w.rc.done) { w.rc.q = 1; A.fx('rccall', 0, 0); }
       if (w.day === 3) {
-        // three are already waiting in the cell when the lieutenant comes with the new conditions
-        for (let k = 0; w.cell.length < 3 && k < 10; k++) w.cell.push({ i: 100 + k, day: 2, k: 0, seat: freeSeat(w), filler: 1 });
-        w.sc = 'rules'; w.scT = 0; ltSpawn(w, 6.7, -2.2); ltGo(w, [[-16.8, 3.15]]);
+        w.sc = 'rules'; w.scT = 0; ltSpawn(w, -21.2, -13.8); ltGo(w, [[-15.5, -6], [-16.8, 3.15]]); /* out of his hut */
       }
-    } else if (ph === 'evening') {
-      // at closing time the guards lock anyone still outside into the cell
-      w.esc.forEach((e) => { if (!e.kill && w.cell.length < CAP) w.cell.push({ i: e.i, day: e.day, k: e.k, seat: e.seat >= 0 ? e.seat : freeSeat(w) }); });
-      w.esc = []; w.guards.forEach((g) => { if (g.task) { g.task = null; g.path = []; g.moving = 0; } });
     }
   }
   function freeSeat(w) { for (let s = 0; s < CAP; s++) if (!w.cell.some((c) => c.seat === s) && !w.esc.some((e) => e.seat === s)) return s; return -1; }
@@ -114,7 +115,7 @@
     const seat = freeSeat(w);
     const e = { i: idx, day: w.day, k: v.mutant ? 1 : 0, x: w.vx, z: w.vz + 1.6, ry: 0, mv: 0, st: 'wait', seat, path: [], g: [] };
     // up to two free guards come for them; with none the guards on duty have to do it
-    const free = w.guards.filter((g) => !g.task && g.hp > 0).sort((a, b) => EP.dist2(a.x, a.z, -24, 16) - EP.dist2(b.x, b.z, -24, 16)).slice(0, 2);
+    const free = w.guards.filter((g) => !g.task && g.hp > 0).sort((a, b) => EP.dist2(a.x, a.z, -24, 16) - EP.dist2(b.x, b.z, -24, 16)).slice(0, 1); // one guard walks each quarantined citizen
     if (free.length) free.forEach((g, n) => { g.task = { esc: idx, ph: 'go', n, seat }; g.path = X().TO_GATE.map((p) => [p[0] + n * 0.55, p[1] + n * 0.4]); e.g.push(g.id); });
     else e.st = 'player';
     w.esc.push(e);
@@ -128,6 +129,7 @@
     if (EP.lab) EP.lab.tick(w, dt, A);
     if (EP.veh) EP.veh.tick(w, dt, A, A.players());
     if (EP.ps) EP.ps.tick(w, dt, { ltSpawn, ltGo, ltArrived, setDoor: A.setDoor });
+    if (EP.rb) EP.rb.tick(w, dt, { ltSpawn, ltGo, ltArrived, setDoor: A.setDoor });
     if (EP.town) EP.town.tick(w, dt, { ltSpawn, ltGo, ltArrived, setDoor: A.setDoor });
     if (EP.cull) EP.cull.tick(w, dt, CAP);
     if (EP.d10) EP.d10.tick(w, dt);
@@ -139,18 +141,17 @@
         f.b9ids = ids; A.fx('breach:9', 12, 40);
       }
       if (w.sc === 'b9' && w.scT > 3 && !w.monsters.some((m) => (f.b9ids || []).indexOf(m.id) >= 0 && m.st !== 2 && !m.gone)) { w.sc = ''; A.fx('b9clear', 0, 0); } }
-    // ---- a quarantined citizen who rolled 1 or 8 turns, and breaks out into the quarantine yard
-    if (w.turnQ && w.turnQ.length) {
-      for (const tq of w.turnQ) {
-        tq.t -= dt;
-        if (tq.t <= 0) {
-          const c = w.cell.find((q) => q.i === tq.i && q.day === tq.day); if (c) { A.fx('rx:turn:' + c.day + ':' + c.i, -19.5, 26); w.cell = w.cell.filter((q) => q !== c); }
-          const m = EP.monsters.spawn(w, 'mutant', -19.5 + (Math.random() - 0.5) * 3, 25.8); if (m) { m.zone = 1; m.st = 0; }
-          A.fx('turned', -19.5, 26);
-        }
+    // ---- day 11: after the fourth citizen fifteen small ones and two large ones attack the base from three sides;
+    //      once they are dead every body is bagged and dumped before the window opens again
+    { const d11 = EP.days.get(w.day);
+      if (d11.wave11 && w.ph === 'day' && !f.w11 && w.vi >= 4 && w.vs === 'none' && !w.esc.length && !w.sc) {
+        f.w11 = 1; w.sc = 'w11'; w.scT = 0; const ids = [], sides = [[46, 4], [4, -34], [20, 44]];
+        for (let k = 0; k < 15; k++) { const sd = sides[k % 3], a = k * 0.9; const m = EP.monsters.spawn(w, k % 3 === 1 ? 'brood' : 'mutant', sd[0] + Math.cos(a) * 3, sd[1] + Math.sin(a) * 3, { rc: 0 }); ids.push(m.id); }
+        [[46, -6], [12, 46]].forEach((q) => { const m = EP.monsters.spawn(w, 'hulk', q[0], q[1], { rc: 0 }); ids.push(m.id); });
+        f.w11ids = ids; A.fx('wave11', 30, 0);
       }
-      w.turnQ = w.turnQ.filter((tq) => tq.t > 0);
-    }
+      if (w.sc === 'w11') { const left = w.monsters.filter((m) => (f.w11ids || []).indexOf(m.id) >= 0 && m.st !== 2 && !m.gone).length; f.w11n = left; if (!left && w.scT > 3) { w.sc = 'w11c'; w.scT = 0; A.fx('wave11dead', 0, 0); } }
+      else if (w.sc === 'w11c') { const W2 = EP.world, n = (w.bodies || []).filter((b) => b.k === 0 && !b.pu && Math.hypot(b.x, b.z) < 75).length; void W2; f.w11n = n; if (!n || w.scT > 900) { w.sc = ''; A.fx('wave11clean', 0, 0); } } }
     // ---- the block's generator burns its fuel
     const q = w.qb;
     if (q.lv) {
@@ -181,7 +182,7 @@
         return p.map((q) => [q[0] + n * 0.5, q[1] + n * 0.4]);
       };
       if (!e && g.task.ph !== 'back') { g.path = back(); g.task = { ph: 'back', n: g.task.n }; }
-      const done = moveAlong(g, dt, 2.6); g.moving = g.mv;
+      const done = moveAlong(g, dt, g.task.ph === 'go' ? 3.2 : 1.6, true); g.moving = g.mv; // double the patrol pace to fetch them, then the normal pace (Julian)
       if (g.task.ph === 'go' && done && e) {
         if (g.task.n === 0 && (e.st === 'wait' || e.st === 'player')) { e.st = 'walk'; e.lead = g.id; }
         if (e.st === 'walk') { g.task.ph = 'lead'; g.path = X().TO_CELL(e.seat).map((p, k, arr) => (g.task.n && k < arr.length - 1 ? [p[0] + (p[0] < -26 ? 0.55 : 0.6), p[1] - 0.6] : p.slice())); }
@@ -196,8 +197,10 @@
     for (const e of w.esc) {
       if (e.st === 'walk') {
         const g = guardById(e.lead); if (!g) { e.st = 'player'; continue; }
-        const bx = g.x - Math.sin(g.ry || 0) * 1.3, bz = g.z - Math.cos(g.ry || 0) * 1.3, d = EP.dist2(e.x, e.z, bx, bz);
-        if (d > 0.15) { const sp = Math.min(d, (d > 3 ? 3.6 : 2.4) * dt); e.x += (bx - e.x) / d * sp; e.z += (bz - e.z) / d * sp; e.ry = Math.atan2(bx - e.x, bz - e.z); e.mv = 1; } else e.mv = 0;
+        /* the guard has them by the arm (Julian): they walk at his left shoulder, a little ahead, facing the same way */
+        const ry = g.ry || 0, bx = g.x + Math.cos(ry) * 0.5 + Math.sin(ry) * 0.3, bz = g.z - Math.sin(ry) * 0.5 + Math.cos(ry) * 0.3, d = EP.dist2(e.x, e.z, bx, bz);
+        if (d > 0.04) { const sp = Math.min(d, (d > 3 ? 3.6 : 2.8) * dt); e.x += (bx - e.x) / d * sp; e.z += (bz - e.z) / d * sp; e.mv = 1; } else e.mv = g.mv ? 1 : 0;
+        e.ry = d > 1.5 ? Math.atan2(bx - e.x, bz - e.z) : EP.angLerp(e.ry || 0, ry, Math.min(1, dt * 8));
       } else if (e.st === 'follow') {
         const p = A.players().find((q) => q.peer === e.peer && q.alive);
         if (!p) { e.st = 'player'; e.mv = 0; continue; }
@@ -216,10 +219,7 @@
         if (e.kill) { if (moveAlong(e, dt, 1.4)) { e.st = 'doom'; e.t = 0; e.mv = 0; A.fx('labkill', e.x, e.z); } continue; }
         if (moveAlong(e, dt, 1.6)) {
           w.cell.push({ i: e.i, day: e.day, k: e.k, seat: e.seat }); e.gone = 1; const cl = X().cellOf(e.seat); A.fx('incell:' + cl.c, cl.front, cl.cz); A.fx('rx:cellin:' + e.day + ':' + e.i, e.x, e.z);
-          // every quarantined citizen rolls a d8: on a 1 or an 8 they turn, a little while later
-          const roll = EP.RNG(EP.hash(w.seed, 'd8', e.day, e.i)).int(1, 8);
-          A.fx('d8:' + roll, cl.front, cl.cz);
-          if (roll === 1 || roll === 8) { w.turnQ = w.turnQ || []; w.turnQ.push({ i: e.i, day: e.day, t: 18 + Math.random() * 14 }); }
+          // quarantined citizens stay quarantined: nobody turns in the cells
         }
       } else if (e.st === 'doom') { e.t = (e.t || 0) + dt; e.mv = 0; if (e.t > 3.2) { e.gone = 1; if (e.task6) { w.lab6 = 3; w.lab6body = 10000 + e.day * 100 + e.i; } } }
       else e.mv = 0;
@@ -259,7 +259,7 @@
     }
     // ---- day 2: the UV lamp, the trail and the village
     if (w.day === 2) {
-      if (!f.uv0 && w.vi >= 3 && w.vs === 'none') { f.uv0 = 1; w.sc = 'uvcall'; w.scT = 0; ltSpawn(w, 6.7, -2.2); ltGo(w, [[-16.8, 3.15]]); }
+      if (!f.uv0 && w.vi >= 3 && w.vs === 'none') { f.uv0 = 1; w.sc = 'uvcall'; w.scT = 0; ltSpawn(w, -21.2, -13.8); ltGo(w, [[-15.5, -6], [-16.8, 3.15]]); /* out of his hut */ }
       if (w.sc === 'uvcall' && ltArrived(w)) {
         if (!f.uvSaid) { f.uvSaid = 1; A.fx('lt:uvCall', w.lt.x, w.lt.z); }
         if (near(w, w.lt.x, w.lt.z, 5) && w.scT > 3) { w.sc = 'lead'; w.scT = 0; ltGo(w, [[-10, 8], [-10, 20], [-8, 20.4]]); }
@@ -273,12 +273,21 @@
           for (let k = 0; k < 5; k++) { const a = -1.2 + k * 0.5, r = 9 + (k % 2) * 2; EP.monsters.spawn(w, 'mutant', C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r, k === 2 ? { rc: 1 } : null); }
           A.fx('pack', C[0], C[1]);
         }
-        if (!f.village && near(w, V.x, V.z, 15)) { f.village = 1; w.sc = 'return'; w.scT = 0; A.fx('village', V.x, V.z); }
-        if (w.scT > 900) { w.sc = 'return'; w.scT = 0; }
+        /* the large village: as the players walk in, two large mutants come out of the houses at the top of the
+           street, and the way home is shut until both are dead */
+        if (!f.village && near(w, V.x, V.z, 24)) {
+          f.village = 1; w.sc = 'ozfight'; w.scT = 0;
+          f.ozIds = [[-14, 21], [7, 23]].map((q) => { const m = EP.monsters.spawn(w, 'hulk', V.x + q[0], V.z + q[1], { hp: 500, rc: 0, aggro: 1 }); m.ry = Math.PI; return m.id; });
+          A.fx('ozfight', V.x, V.z + 20);
+        }
+        if (w.sc === 'trail' && w.scT > 900) { w.sc = 'return'; w.scT = 0; }
+      } else if (w.sc === 'ozfight') {
+        const left = w.monsters.filter((m) => (f.ozIds || []).indexOf(m.id) >= 0 && m.st !== 2 && !m.gone).length; f.ozLeft = left;
+        if (!left || w.scT > 900) { const V = X().HAMLET; w.sc = 'return'; w.scT = 0; A.fx('village', V.x, V.z); }
       } else if (w.sc === 'return' && near(w, w.lt.x, w.lt.z, 4)) { w.sc = 'ask'; w.scT = 0; A.fx('lt:ask', w.lt.x, w.lt.z); }
       else if (w.sc === 'lore') {
         if (!f.lore && w.scT > 5) { f.lore = 1; A.fx('lt:lore', w.lt.x, w.lt.z); }
-        if (w.scT > 26) { A.setDoor(w, 'sdoor', false); w.sc = 'leave'; ltGo(w, [[-10, 20], [-10, 8], [6.7, -2.2]]); }
+        if (w.scT > 26) { A.setDoor(w, 'sdoor', false); w.sc = 'leave'; ltGo(w, [[-10, 20], [-10, 8], [-15.5, -6], [-21.2, -13.8]]); /* home to his hut */ }
       } else if (w.sc === 'leave' && ltArrived(w)) { w.lt = null; w.sc = ''; f.uvDone = 1; }
       // the big one goes for the window before the last citizen
       if (f.uvDone && !f.win && w.vi >= 6 && w.vs === 'none' && !w.sc) {
@@ -303,7 +312,7 @@
         w.lt.ry = -Math.PI / 2;
         if (w.rules !== 2 && w.scT > 2.5) { w.rules = 2; A.fx('lt:rules', w.lt.x, w.lt.z); }
         if (w.scT > 10) { w.sc = 'rules4'; ltGo(w, [[-19.6, 3.15], [-16.6, 3.15]]); }
-      } else if (w.sc === 'rules4' && ltArrived(w)) { A.setDoor(w, 'booth', false); delete w.escOpen.booth; w.sc = 'leave3'; ltGo(w, [[6.7, -2.2]]); }
+      } else if (w.sc === 'rules4' && ltArrived(w)) { A.setDoor(w, 'booth', false); delete w.escOpen.booth; w.sc = 'leave3'; ltGo(w, [[-15.5, -6], [-21.2, -13.8]]); }
     }
     if (w.sc === 'leave3' && ltArrived(w)) { w.lt = null; w.sc = ''; }
     // ---- a pack of six every second day, half way through the shift
@@ -324,10 +333,12 @@
   function buzzBlocked(w) {
     ensure(w);
     if (w.sc === 'rules' || w.sc === 'rules2' || w.sc === 'rules3') return 'rules';
-    if (w.sc === 'uvcall' || w.sc === 'lead' || w.sc === 'trail' || w.sc === 'return' || w.sc === 'ask' || w.sc === 'lore') return 'scene';
+    if (w.sc === 'uvcall' || w.sc === 'lead' || w.sc === 'trail' || w.sc === 'ozfight' || w.sc === 'return' || w.sc === 'ask' || w.sc === 'lore') return 'scene';
+    if (w.sc === 'w11' || w.sc === 'w11c') return 'w11';
     if (w.sc === 'winatk') return 'winatk';
     if (w.rc && w.rc.q && !w.rc.done) return 'relay';
     { const b3 = EP.ps && EP.ps.buzzBlocked(w); if (b3) return b3; }
+    { const b4 = EP.rb && EP.rb.buzzBlocked(w); if (b4) return b4; }
     { const b8 = EP.town && EP.town.buzzBlocked(w); if (b8) return b8; }
     { const b9 = EP.cull && EP.cull.buzzBlocked(w); if (b9) return b9; }
     { const t10 = EP.d10 && EP.d10.buzzBlocked(w); if (t10) return t10; }
@@ -341,14 +352,15 @@
     if (type === 'lab') { EP.lab.action(w, peer, a, A); return true; }
     if (type === 'veh') { EP.veh.action(w, peer, a, A); return true; }
     if (type === 'ps') { EP.ps.action(w, peer, a); return true; }
+    if (type === 'rb') { if (EP.rb) EP.rb.action(w, peer, a); return true; }
     if (type === 'tw') { EP.town.action(w, peer, a); return true; }
     if (type === 'cull') { EP.cull.action(w, peer, a); return true; }
     if (type === 'd10') { if (EP.d10) EP.d10.action(w, peer, a); return true; }
     if (type === 'duty') {
       const i = a[2] | 0, p = DPTS[i]; if (!w.duty || !p || w.duty.k.indexOf(p.di) < 0 || ((w.duty.d >> i) & 1)) return true;
       w.duty.d |= 1 << i; A.fx('dutyp:' + i, p.x, p.z);
-      if (dutyDone(w, p.di)) A.fx('dutydone:' + p.di, p.x, p.z); /* night checks are unpaid */
-      if (!w.duty.all && w.duty.k.every((di) => dutyDone(w, di))) { w.duty.all = 1; w.nightLen = Math.min(w.nightLen, w.t + 20); A.fx('dutyall', 0, 0); }
+      if (dutyDone(w, p.di)) A.fx('dutydone:' + p.di, p.x, p.z); /* the checks are unpaid: missing one costs */
+      if (!w.duty.all && w.duty.k.every((di) => dutyDone(w, di))) { w.duty.all = 1; w.money += DUTY_BONUS; A.fx('dutyall', 0, 0); } // a 20-coin bonus for finishing them all (Julian)
       return true;
     }
     if (type === 'qtake') {
@@ -433,12 +445,13 @@
       lb: EP.lab ? EP.lab.pack(w) : 0,
       vq: EP.veh ? EP.veh.pack(w) : 0,
       p3: EP.ps ? EP.ps.pack(w) : 0,
+      rb: EP.rb ? EP.rb.pack(w) : 0,
       t8: EP.town ? EP.town.pack(w) : 0,
       cu: EP.cull ? EP.cull.pack(w) : 0,
       tn: EP.d10 ? EP.d10.pack(w) : 0,
       l6: w.lab6 || 0,
       du: w.duty ? w.duty.k.concat([w.duty.d, w.duty.all ? 1 : 0]) : 0,
-      ml: w.mail.map((p) => (p.x != null && p.st === 'g' ? [p.id, p.st, Math.round(p.x * 10), Math.round(p.z * 10), Math.round((p.y || 0) * 10)] : [p.id, p.st])), uv: w.uv, gp: w.pistolTaken, sc: w.sc, an: w.ans, ru: w.rules,
+      ml: w.mail.map((p) => (p.x != null && p.st === 'g' ? [p.id, p.st, Math.round(p.x * 10), Math.round(p.z * 10), Math.round((p.y || 0) * 10)] : [p.id, p.st])), uv: w.uv, gp: w.pistolTaken, sc: w.sc, an: w.ans, ru: w.rules, wn: w.sc === 'w11' || w.sc === 'w11c' ? (w.flags.w11n || 0) : undefined, ol: w.sc === 'ozfight' ? (w.flags.ozLeft != null ? w.flags.ozLeft : 2) : undefined,
       lt: w.lt ? [Math.round(w.lt.x * 10), Math.round(w.lt.z * 10), Math.round((w.lt.ry || 0) * 100), w.lt.mv ? 1 : 0] : 0,
       gr: [w.grid.q, w.grid.gate, w.grid.v[0], w.grid.v[1], w.grid.v[2], w.grid.done, w.grid.spawned], rc: [w.rc.q, w.rc.sw.reduce((a, b, i) => a | (b << i), 0), w.rc.done, w.rc.sp], fl: Object.keys(w.flags).filter((k) => w.flags[k] === 1).join(',')
     };
@@ -449,13 +462,14 @@
     o.esc = (k.es || []).map((e) => ({ i: e[0], day: e[1], x: e[2] / 10, z: e[3] / 10, ry: e[4] / 100, mv: e[5], st: e[6] === 1 ? 'player' : e[6] === 2 ? 'follow' : e[6] === 3 ? 'enter' : e[6] === 4 ? 'doom' : 'walk', seat: e[7] == null ? -1 : e[7], k: e[8] || 0, peer: e[9] || '', kill: e[10] || 0, y: (e[11] || 0) / 10, path: [], g: [] }))
     if (EP.lab) o.lab = EP.lab.unpack(k.lb)
     if (EP.veh) o.veh = EP.veh.unpack(k.vq)
+    if (EP.rb) o.rb = EP.rb.unpack(k.rb);
     if (EP.ps) o.ps = EP.ps.unpack(k.p3)
     if (EP.town) o.tw = EP.town.unpack(k.t8)
     if (EP.d10) o.d10 = EP.d10.unpack(k.tn);
     if (EP.cull) o.cull = EP.cull.unpack(k.cu)
     o.lab6 = k.l6 || 0
     o.duty = Array.isArray(k.du) && k.du.length >= 5 ? { k: k.du.slice(0, 3), d: k.du[3], all: k.du[4] } : null;
-    o.mail = (k.ml || []).map((p) => (p.length > 2 ? { id: p[0], st: p[1], x: p[2] / 10, z: p[3] / 10, y: p[4] / 10 } : { id: p[0], st: p[1] })); o.uv = k.uv || 0; o.pistolTaken = k.gp || 0; o.sc = k.sc || ''; o.ans = k.an == null ? -1 : k.an; o.rules = k.ru || 1;
+    o.mail = (k.ml || []).map((p) => (p.length > 2 ? { id: p[0], st: p[1], x: p[2] / 10, z: p[3] / 10, y: p[4] / 10 } : { id: p[0], st: p[1] })); o.uv = k.uv || 0; o.pistolTaken = k.gp || 0; o.sc = k.sc || ''; o.ozl = k.ol; o.w11n = k.wn; o.ans = k.an == null ? -1 : k.an; o.rules = k.ru || 1;
     o.lt = k.lt ? { x: k.lt[0] / 10, z: k.lt[1] / 10, ry: k.lt[2] / 100, mv: k.lt[3], path: [] } : null;
     const g = k.gr || [0, 0, 0, 0, 0, 0, 0]; o.grid = { q: g[0], gate: g[1], v: [g[2], g[3], g[4]], done: g[5], spawned: g[6] };
     const rc = k.rc || [0, 0, 0, 0]; o.rc = { q: rc[0], sw: [0, 1, 2, 3, 4].map((i) => (rc[1] >> i) & 1), done: rc[2], sp: rc[3] };
@@ -518,21 +532,21 @@
         const board = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.02), new THREE.MeshStandardMaterial({ color: 0x8a6a3a })); board.position.set(0, 1.0, 0.04); board.rotation.x = -0.35; g.add(board);
         const paper = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.004), new THREE.MeshStandardMaterial({ color: 0xf0ece0, emissive: 0x222018 })); paper.position.set(0, 1.0, 0.055); paper.rotation.x = -0.35; g.add(paper);
         const lampM = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2a1a, emissiveIntensity: 1.6 }); const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), lampM); lamp.position.y = 1.22; g.add(lamp);
-        const it = { id: 'duty:' + i, x: p.x, y: p.y + 1.0, z: p.z, r: 2.0, hit: [0.28, 0.4], cond: () => { const s = EP.game.state; return !!(s && s.ph === 'night' && s.duty && s.duty.k.indexOf(p.di) >= 0 && !((s.duty.d >> i) & 1)); },
-          label: () => DUTY[p.di].k === 'radio' ? 'Radio in the night report' : DUTY[p.di].k === 'gens' ? 'Read the gauge and sign the sheet' : DUTY[p.di].k === 'posts' ? 'Check the post and sign the sheet' : DUTY[p.di].k === 'gates' ? 'Check the padlock and sign the sheet' : DUTY[p.di].k === 'kennel' ? 'Fill the water trough and sign' : DUTY[p.di].k === 'lab' ? 'Check on the specimen and sign' : 'Sign the night log',
+        const it = { id: 'duty:' + i, x: p.x, y: p.y + 1.0, z: p.z, r: 2.0, hit: [0.28, 0.4], cond: () => { const s = EP.game.state; return !!(s && s.ph === 'day' && s.duty && s.duty.k.indexOf(p.di) >= 0 && !((s.duty.d >> i) & 1)); },
+          label: () => DUTY[p.di].k === 'radio' ? 'Radio in the daily report' : DUTY[p.di].k === 'gens' ? 'Read the gauge and sign the sheet' : DUTY[p.di].k === 'posts' ? 'Check the post and sign the sheet' : DUTY[p.di].k === 'gates' ? 'Check the padlock and sign the sheet' : DUTY[p.di].k === 'kennel' ? 'Fill the water trough and sign' : DUTY[p.di].k === 'lab' ? 'Check on the specimen and sign' : 'Sign the daily log',
           use: () => { EP.player.reach('push'); EP.audio.paper(); if (C) C.act('duty', i); } };
         W.interact.push(it);
         return { g, lampM, it };
       });
     }
-    const on = S.ph === 'night' && S.duty;
+    const on = S.ph === 'day' && S.duty;
     dutyViews.forEach((v, i) => { const p = DPTS[i], act = !!(on && S.duty.k.indexOf(p.di) >= 0), done = act && ((S.duty.d >> i) & 1); v.g.visible = act; if (act) { v.lampM.emissive.setHex(done ? 0x3aff3a : 0xff2a1a); v.lampM.emissiveIntensity = done ? 1.2 : 1.2 + Math.sin(performance.now() / 220) * 0.6; } });
   }
   D.dutyText = (S) => {
-    if (!S || !S.duty) return 'Night duties.';
+    if (!S || !S.duty) return 'Daily checks.';
     const left = S.duty.k.filter((di) => DPTS.some((p, i) => p.di === di && !((S.duty.d >> i) & 1)));
     if (!left.length) return 'Night duties done. Dawn is coming: get to the bunker.';
-    const d = DUTY[left[0]]; return 'Night duties ' + (3 - left.length) + '/3 · next: ' + d.name.charAt(0).toLowerCase() + d.name.slice(1) + ' (' + d.hint + ').';
+    const d = DUTY[left[0]]; return 'Daily checks ' + (3 - left.length) + '/3 · next: ' + d.name.charAt(0).toLowerCase() + d.name.slice(1) + ' (' + d.hint + ').';
   };
   let qtakeIt = null, qtakeMark = null;
   function qtakeUpdate(S, W) {
@@ -551,6 +565,7 @@
     if (EP.lab) EP.lab.update(S, dt);
     if (EP.veh) EP.veh.update(S, dt);
     if (EP.ps) EP.ps.update(S, dt, !!(EP.player.flash && EP.player.uvMode));
+    if (EP.rb) EP.rb.update(S, dt);
     if (EP.town) { EP.town.update(S, dt); EP.town.tickRunners(dt); }
     if (EP.cull) EP.cull.update(S, dt);
     if (EP.d10) EP.d10.update(S, dt);
@@ -565,6 +580,22 @@
       EP.human.animate(lt, dt, { moving: S.lt.mv ? 0.75 : 0 });
       if (ltTalkT > 0) { ltTalkT -= dt; const u = lt.userData, k = u.phase; u.head.rotation.x = Math.sin(k * 3.3) * 0.08; u.arms[1].sh.rotation.x = -0.9 - Math.abs(Math.sin(k * 1.7)) * 0.5; u.arms[1].el.rotation.x = -0.6; }
       if (S.sc === 'rules3') { const u = lt.userData; u.arms[1].sh.rotation.x = -1.3; u.arms[1].el.rotation.x = -0.2; }
+      if (lt.userData.home) { lt.userData.home = 0; lt.rotation.x = 0; lt.position.y = 0; lt.userData.torso.scale.set(1, 1, 1); if (lt.userData.tag) lt.userData.tag.visible = true; }
+    } else if (W.LTH && !EP.tutorial.active && EP.tutorial && S.ph) {
+      /* between his scenes the lieutenant is at home in his hut (Julian): writing at the desk by day, asleep on the cot
+         at night. The same figure; only a picture on each screen, nothing networked. */
+      if (!lt) { lt = EP.human.build({ officer: true, hat: 'cap', coat: 0x5a6250, pants: 0x3a3e36, trim: 0xa8221a, buttons: 0xd4af37, mustache: true, hair: 0x4a3420, eye: 0x2a4a6a, skin: 0xdcae90, name: 'Lt. Sokolov', tagColor: '#ecd18c', scale: 0.93 }); scene.add(lt); }
+      const u = lt.userData, near = EP.dist2(P.x, P.z, -21, -17) < 900; lt.visible = near; u.home = 1;
+      if (near) {
+        const asleep = (W.env && W.env.night > 0.5) || S.ph === 'night';
+        if (asleep) {
+          lt.rotation.set(-Math.PI / 2, 0, 0); lt.position.set(-22.95, 0.74, -17.05); if (u.tag) u.tag.visible = false;
+          EP.human.animate(lt, dt, { moving: 0 }); u.torso.scale.set(1, 1, 1 + Math.sin(performance.now() / 900) * 0.03); u.head.rotation.x = 0.15;
+        } else {
+          lt.rotation.set(0, Math.PI / 2, 0); lt.position.set(-19.9, 0.12, -17.0); if (u.tag) u.tag.visible = true; u.torso.scale.set(1, 1, 1);
+          EP.human.animate(lt, dt, { moving: 0, crouch: 0.9, work: 1, pitch: -0.35 });
+        }
+      }
     } else if (lt) lt.visible = false;
     // conditions sheet follows the rules in force
     if (S.rules !== lastRules) { lastRules = S.rules; if (W.paintConditions) W.paintConditions(S.rules); }
@@ -687,6 +718,7 @@
     if (EP.lab && EP.lab.fx(type, x, z)) return true;
     if (EP.veh && EP.veh.fx(type, x, z)) return true;
     if (EP.ps && EP.ps.fx(type, x, z)) return true;
+    if (EP.rb && EP.rb.fx(type, x, z)) return true;
     if (EP.town && EP.town.fx(type, x, z)) return true;
     if (EP.cull && EP.cull.fx(type, x, z)) return true;
     if (EP.d10 && EP.d10.fx(type, x, z)) return true;
@@ -702,15 +734,19 @@
     if (type === 'lab6done') { EP.audio.chime(); EP.fx.toast('The institute has its samples: +40 coins.', 'good', 3000); return true; }
     if (type.indexOf('dutyp:') === 0) { EP.audio.click(1300, 0.08, 0.01); return true; }
     if (type.indexOf('dutydone:') === 0) { const d = DUTY[+type.slice(9)]; EP.audio.chime(); EP.fx.toast('Duty done: ' + (d ? d.name.toLowerCase() : ''), 'good', 2400); return true; }
-    if (type === 'dutyall') { EP.audio.radioBell && EP.audio.radioBell(); EP.fx.radio('Sector Command: all night duties logged. Dawn soon: get below.'); return true; }
-    if (type.indexOf('dutymiss:') === 0) { const n = +type.slice(9); EP.fx.toast('Dawn. ' + n + ' night dut' + (n === 1 ? 'y' : 'ies') + ' left undone: −' + (n * DUTY_PAY) + ' coins.', 'bad', 4000); return true; }
+    if (type === 'dutyall') { EP.audio.radioBell && EP.audio.radioBell(); EP.fx.radio('Sector Command: all daily checks logged. Good work, Post 9. A bonus of ' + DUTY_BONUS + ' coins is paid in.'); EP.fx.toast('+' + DUTY_BONUS + ' coins: all daily checks done', 'good', 3000); EP.audio.buy && EP.audio.buy(); return true; }
+    if (type.indexOf('dutymiss:') === 0) { const n = +type.slice(9); EP.fx.toast('Shift over. ' + n + ' daily check' + (n === 1 ? '' : 's') + ' left undone: −' + (n * DUTY_PAY) + ' coins.', 'bad', 4000); return true; }
     if (type === 'esckill') { EP.fx.toast('Marked for KILL: walk the citizen out of the lane gate (west), across the road to the research lab and up to the holding cell.', 'warn', 5200); return true; }
-    if (type.indexOf('d8:') === 0) { const r = +type.slice(3); EP.fx.toast('Quarantine check · d8 rolled ' + r + (r === 1 || r === 8 ? ': they are going to turn.' : ': they stay calm.'), r === 1 || r === 8 ? 'bad' : '', 3200); return true; }
+    if (type.indexOf('d8:') === 0) { const r = +type.slice(3); if (r === 1 || r === 8) { EP.audio.siren && EP.audio.siren(2); EP.fx.toast('⚠ WARNING ⚠ A quarantined citizen is turning. Get to the block.', 'bad', 4200); } return true; } // no dice shown, only the warning
     if (type === 'turned') { EP.audio.scream(x, z, 0.9); EP.fx.toast('A quarantined citizen has turned and broken out into the quarantine yard. Go out and put it down.', 'bad', 5200); return true; }
     if (type.indexOf('lt:reply:') === 0) { const a = L.answers[+type.slice(9)]; if (a) ltSay(a.reply); return true; }
-    if (type.indexOf('lt:') === 0) { const t = L[type.slice(3)]; if (t) ltSay(t); if (type === 'lt:uvGive') { EP.fx.toast('UV lamp fitted to your flashlight: F for the light, U to switch to UV.', 'good', 5000); EP.audio.click(600, 0.1); } if (type === 'lt:rules') EP.fx.toast('New conditions posted beside the window: 0–3 pass · 4–5 maybe pass · 6–7 quarantine · 8 or more kill.', 'warn', 6000); return true; }
+    if (type.indexOf('lt:') === 0) { const t = L[type.slice(3)]; if (t) ltSay(t); if (type === 'lt:uvGive') { EP.fx.toast('UV lamp fitted to your flashlight: F for the light, U to switch to UV.', 'good', 5000); EP.audio.click(600, 0.1); } if (type === 'lt:rules') EP.fx.toast('Conditions sheet, rev. 2: vitals now count, 2 points a box. 1–3 pass · 4–6 officer\'s decision · 7–10 quarantine · 11–12 kill.', 'warn', 6000); return true; }
     if (type === 'pack') { EP.audio.growl(x, z, 70, 1.0, 1.6); EP.fx.toast('Five of them, around the blood. Fight!', 'bad', 3500); return true; }
-    if (type === 'village') { EP.fx.subtitle('Ozerki. Empty. Every door hangs open, from the inside.', 6); EP.audio.sting(); EP.fx.toast('Return to the lieutenant at the side door.', 'warn', 5000); return true; }
+    if (type === 'wave11') { EP.audio.siren(10); EP.audio.sting(); EP.fx.radio('Sector Command: Post 9! A large group is on you from three sides, two big ones with them!'); EP.fx.toast('Fifteen small mutants and two large ones are attacking the base!', 'bad', 5000); return true; }
+    if (type === 'wave11dead') { EP.audio.chime(); EP.fx.toast('The attack is over. Bag every body and throw the bags in the dumpster, then back to the window.', 'warn', 5500); return true; }
+    if (type === 'wave11clean') { EP.audio.bell(); EP.fx.toast('The yard is clean. Back to work: call the next citizen.', 'good', 3500); return true; }
+    if (type === 'ozfight') { EP.audio.sting(); EP.audio.growl(x, z, 38, 1.4, 2.4); setTimeout(() => EP.audio.growl(x - 8, z, 34, 1.4, 2.2), 700); EP.fx.subtitle('Ozerki. Something big is moving in the houses at the top of the street.', 5); EP.fx.toast('Two large mutants! Kill both before you go back.', 'bad', 5000); return true; }
+    if (type === 'village') { EP.fx.subtitle('Ozerki is quiet again. Every door hangs open, from the inside.', 6); EP.audio.sting(); EP.fx.toast('Both large ones are down. Return to the lieutenant at the side door.', 'warn', 5000); return true; }
     if (type === 'raid') { speaker(SP.raid, true); EP.fx.toast('A pack of six is coming for the wire!', 'bad', 4000); return true; }
     if (type === 'gridcall') { speaker(SP.grid); EP.fx.toast('New task: restore the grid substation (north-east fork from the east gate).', 'warn', 7000); return true; }
     if (type === 'gridgate') { EP.audio.clunk(); EP.audio.door(x, z, true); EP.fx.toast('The substation gate grinds open. Open the three turbine valves.', 'warn', 3500); return true; }
@@ -757,23 +793,29 @@
     const add = (done, text) => t.push([done, text]);
     if (!S) return t;
     const lt = ctx.lit, nb = S.br.filter((n) => n >= 3).length;
-    if (P.y < -3 && S.ph !== 'dawn') add(false, 'Climb the ladder out of the bunker');
+    if (P.y < -3 && S.ph !== 'dawn' && S.ph !== 'brief') add(false, 'Climb the ladder out of the bunker');
+    const rbDark = !!(EP.rb && EP.rb.blackout(S)); // day 3: the line is dead, the post's own power jobs wait
     if (S.ph === 'day' || S.ph === 'brief') {
+      if (!rbDark) {
       add(lt, S.grid.done ? 'Base power from the grid' : 'Start the generators (radio tower lever)');
       add(nb === 5, 'Flip the 5 breakers upstairs (' + nb + '/5)');
       add(S.lock[0] && S.lock[1], 'Tune both radios (' + (S.lock[0] + S.lock[1]) + '/2)');
       add(!!S.shift, 'Throw the shift lever by the booth door');
+      }
       if (S.ph === 'day') {
         if (S.sc === 'rules' || S.sc === 'rules2' || S.sc === 'rules3') add(false, 'Wait: the lieutenant is changing the conditions');
         if (S.sc === 'uvcall') add(false, 'The lieutenant wants you at the booth door');
         if (S.sc === 'lead') add(false, 'Follow the lieutenant to the south fence door');
         if (S.sc === 'trail') { add(!!S.flags.pack, 'Follow the blood trail (F light, U for UV)'); add((S.pistolTaken & 3) === 3, 'Take the pistols from the two dead guards'); add(false, 'Find where the trail leads (it takes the right fork)'); }
+        if (S.sc === 'w11') add(false, 'Kill the mutants attacking the base (' + (S.w11n != null ? S.w11n : (S.flags && S.flags.w11n) || 0) + ' left)');
+        if (S.sc === 'w11c') add(false, 'Bag the bodies and throw the bags in the dumpster (' + (S.w11n != null ? S.w11n : (S.flags && S.flags.w11n) || 0) + ' left) · a bag holds three');
+        if (S.sc === 'ozfight') add(false, 'Ozerki: kill the two large mutants (' + (2 - (S.ozl != null ? S.ozl : S.flags && S.flags.ozLeft != null ? S.flags.ozLeft : 2)) + '/2)');
         if (S.sc === 'return') add(false, 'Go back to the lieutenant at the side door');
         if (S.sc === 'ask') add(false, 'Answer the lieutenant (keys 1–3)');
         if (S.sc === 'winatk') add(!!S.shutter, 'Drop the shutter over the window!');
         add(S.vi >= S.vcount, 'Check the citizens (' + S.vi + '/' + S.vcount + ')');
         const q = S.qb || { lv: 0, fuel: 0, br: [0, 0], ra: 0 };
-        if (!blockOn(S)) {
+        if (!blockOn(S) && !rbDark) {
           add(!!q.lv && q.fuel > 0, 'Block generator: lever' + (q.fuel < 25 ? ' and fuel pump (' + Math.round(q.fuel) + '%)' : '') + ' (west of the block)');
           add(q.br[0] >= 3 && q.br[1] >= 3, 'Block power room: 2 breakers (' + ((q.br[0] >= 3) + (q.br[1] >= 3)) + '/2)');
           add(!!q.ra, 'Block power room: turn on the radio');
@@ -786,16 +828,19 @@
     }
     if (S.rc && S.rc.q && !S.rc.done) add(false, 'Radio complex: throw the power switches (' + S.rc.sw.filter(Boolean).length + '/5)');
     if (S.grid.q && !S.grid.done) { add(!!S.grid.gate, 'Substation: pull the gate lever'); add(S.grid.v.every(Boolean), 'Substation: open 3 turbine valves (' + S.grid.v.filter(Boolean).length + '/3)'); add(false, 'Substation: throw the master switch'); }
-    if (S.ph === 'evening') { add(false, 'Mend the wire, fuel the generators, close the gates'); }
     { const et = EP.veh && EP.veh.expText(S); if (et && S.ph === 'day') add(S.veh.ex >= 7, et); }
     if (EP.ps && S.ph === 'day') EP.ps.tasks(S, add);
+    if (EP.rb && S.ph === 'day') EP.rb.tasks(S, add);
     if (EP.town && S.ph === 'day') EP.town.tasks(S, add);
     if (EP.cull) EP.cull.tasks(S, add);
     if (EP.d10) EP.d10.tasks(S, add);
     if (S.sc === 'b9') add(false, 'Kill the eight small mutants and the large one inside the base');
     if (S.lab6 && S.ph === 'day') { add(S.lab6 >= 2, 'Take one quarantined citizen out of the block (yellow marker at the cells)'); add(S.lab6 >= 3, 'Walk them to the holding cell upstairs in the research lab'); add(S.lab6 >= 4, 'Dissect the body and send the samples through the hatch (+40)'); }
-    if (S.ph === 'night' && S.duty) S.duty.k.forEach((di) => { const d = DUTY[di], n = d.pts.length, got = DPTS.filter((p, i) => p.di === di && ((S.duty.d >> i) & 1)).length; add(got >= n, d.name + (n > 1 ? ' (' + got + '/' + n + ')' : '')); });
-    if (S.ph === 'dawn') add(false, 'Sleep in a bunk in the bunker');
+    // the three daily checks in one line: how many are done and the next one (red lamps mark them)
+    if (S.ph === 'day' && S.duty) { const left = S.duty.k.filter((di) => !DPTS.every((p, i) => p.di !== di || ((S.duty.d >> i) & 1))); const nx = left.length ? DUTY[left[0]] : null;
+      add(!left.length, 'Daily checks ' + (3 - left.length) + '/3' + (nx ? ' · next: ' + nx.name.charAt(0).toLowerCase() + nx.name.slice(1) + ' (red lamp)' : ' · all logged')); }
+    if (S.ph === 'day' && S.vi >= S.vcount && S.duty && S.duty.k.some((di) => !DPTS.every((p, i) => p.di !== di || ((S.duty.d >> i) & 1)))) add(false, 'Finish the daily checks to end the shift');
+    if (S.ph === 'dawn') add(false, 'Sleep through the night in the bunker');
     if (S.cell.length) t.push([null, 'Quarantine block: ' + S.cell.length + ' / ' + CAP + ' held']);
     if (S.qb && S.qb.lv && S.qb.fuel < 20) t.push([null, 'Block generator fuel ' + Math.round(S.qb.fuel) + '%']);
     if (ctx.bodies) t.push([null, ctx.bodies + ' bod' + (ctx.bodies === 1 ? 'y' : 'ies') + (ctx.cubes ? ' and ' + ctx.cubes + ' black cube' + (ctx.cubes === 1 ? '' : 's') : '') + ' to bag (bags in the booth, dumpster by the yard gate)']);
@@ -824,6 +869,7 @@
     S.cell.forEach((c) => { const st = X().SEATS[Math.max(0, c.seat) % X().SEATS.length], d = EP.dist2(P.x, P.z, st[0], st[1]); if (d < bd) { bd = d; best = [c, st]; } });
     if (best) setTimeout(() => EP.react.speak(S, best[0].day, best[0].i, 'fear', best[1][0], best[1][1]), 900);
   };
+  D.checksLeft = (w) => (w && w.duty ? w.duty.k.filter((di) => !dutyDone(w, di)).length : 0);
   Object.assign(D, { blockOn, init, bind, onPhase, nightBreakouts, beforeDecide, onDecide, tick, buzzBlocked, action, pack, unpack, bindClient, apply, key, fx, renderTasks, clear, freeSeat });
   EP.director = D;
 })(window.EP);

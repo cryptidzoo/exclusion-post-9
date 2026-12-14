@@ -118,7 +118,7 @@
   S3.onBrief = (w) => { w.ps = fresh(); };
   S3.active = (w) => !!(w.ps && w.ps.s >= 1 && w.ps.s < 5);
   S3.tick = (w, dt, H) => {
-    if (w.day !== 3 || w.ph !== 'day') return;
+    if (EP.rb || w.day !== 3 || w.ph !== 'day') return; // day 3 now goes to the radio base (radiobase.js)
     const ps = S3.ensure(w), f = w.flags;
     // the lieutenant's lesson on the fourth citizen
     if (!f.kd && w.vi === 3 && w.vs === 'window') { f.kd = 1; w.sc = 'kd1'; w.scT = 0; H.ltSpawn(w, 6.7, -2.2); H.ltGo(w, [[-16.8, 3.15]]); }
@@ -152,14 +152,14 @@
     }
     if (w.sc === 'd3turn' && w.scT > 3 && !w.monsters.some((m) => m.zone && m.st !== 2 && !m.gone)) { w.sc = ''; A.fx('d3clear', -19.5, 26); }
   };
-  S3.holdDay = (w) => w.day === 3 && !!((w.ps && w.ps.s >= 1 && w.ps.s < 5) || w.sc === 'd3big' || w.sc === 'd3turn' || (w.sc && w.sc.indexOf('kd') === 0));
-  S3.buzzBlocked = (w) => (w.day !== 3 ? '' : w.sc && w.sc.indexOf('kd') === 0 && w.sc !== 'kd3' ? 'scene' : w.ps && w.ps.s >= 2 && w.ps.s < 5 ? 'power' : w.sc === 'd3big' ? 'winatk' : w.sc === 'd3turn' ? 'turned' : '');
+  S3.holdDay = (w) => !EP.rb && w.day === 3 && !!((w.ps && w.ps.s >= 1 && w.ps.s < 5) || w.sc === 'd3big' || w.sc === 'd3turn' || (w.sc && w.sc.indexOf('kd') === 0));
+  S3.buzzBlocked = (w) => (EP.rb || w.day !== 3 ? '' : w.sc && w.sc.indexOf('kd') === 0 && w.sc !== 'kd3' ? 'scene' : w.ps && w.ps.s >= 2 && w.ps.s < 5 ? 'power' : w.sc === 'd3big' ? 'winatk' : w.sc === 'd3turn' ? 'turned' : '');
   // the station's switches: during the trip the relay switches 1-3 are its breakers
-  S3.rcsw = (w, i) => { const ps = w.ps; if (!ps || w.day !== 3 || ps.s < 2 || ps.s > 3 || i > 2) return false; if (!(ps.b & (1 << i))) { ps.b |= 1 << i; w.rc.sw[i] = 1; A.fx('psbrk' + i, 0, 0); } return true; };
+  S3.rcsw = (w, i) => { const ps = w.ps; if (EP.rb || !ps || w.day !== 3 || ps.s < 2 || ps.s > 3 || i > 2) return false; if (!(ps.b & (1 << i))) { ps.b |= 1 << i; w.rc.sw[i] = 1; A.fx('psbrk' + i, 0, 0); } return true; };
   S3.action = (w, peer, a) => {
     const ps = S3.ensure(w), sub = a[2];
-    if (sub === 'l1') { if (ps.s < 2) { A.fx('pslocked', 0, 0); return; } ps.g1 = ps.g1 ? 0 : 1; A.fx(ps.g1 ? 'psgate' : 'psgateshut', 116, 22); return; }
-    if (sub === 'l2') { if (ps.s < 2) { A.fx('pslocked', 0, 0); return; } ps.g2 = ps.g2 ? 0 : 1; A.fx(ps.g2 ? 'psgate' : 'psgateshut', 107, RING.minZ); return; }
+    if (sub === 'l1') { if (!EP.rb && w.day === 3 && ps.s < 2) { A.fx('pslocked', 0, 0); return; } ps.g1 = ps.g1 ? 0 : 1; A.fx(ps.g1 ? 'psgate' : 'psgateshut', 116, 22); return; }
+    if (sub === 'l2') { if (!EP.rb && w.day === 3 && ps.s < 2) { A.fx('pslocked', 0, 0); return; } ps.g2 = ps.g2 ? 0 : 1; A.fx(ps.g2 ? 'psgate' : 'psgateshut', 107, RING.minZ); return; }
     if (sub === 'b4') { if (!ps.bd || ps.s !== 3) return; ps.b |= 8; ps.s = 4; A.fx('pson', B4[0], B4[1]); return; }
   };
   S3.pack = (w) => { const ps = S3.ensure(w); return [ps.s, ps.g1, ps.g2, ps.b, ps.bd]; };

@@ -57,6 +57,17 @@
       const shift = subtle ? r.pick([1, -1, 10, -10]) : r.pick([365, -365, 730, 3650]); const dd = new Date(v.dob.y, v.dob.m - 1, v.dob.d + shift); v.paper.dob = { y: dd.getFullYear(), m: dd.getMonth() + 1, d: dd.getDate(), n: 0 };
     } else if (k === 'reason') v.paper.reason = r.pick(D().REASONS.filter((x) => !valid.includes(x)));
   }
+  /* hand-set citizens: exact faults rather than a band. e: paper faults, s: body signs, sk/vk/ek: exactly these */
+  function specTable(idx) {
+    return {
+      Q5: { e: 2, s: 1, vk: ['rad', 'fever'] }, B2: { e: 1, sk: [idx % 2 ? 'spikes' : 'redeyes'] }, RF: { e: 2, s: 0, vk: ['rad', 'fever'] },
+      // day 3, in order: two faults on the papers (pass) · radiated, red eyes, pimples, three paper faults (quarantine) · [the glass] ·
+      // fever, radiated, two paper faults · fever and one paper fault · red eyes, pimples, two paper faults ·
+      // red eyes, tentacles, spikes, three paper faults, shaking and fever (kill) · two passes by a hair · [a quarantine]
+      D3A: { e: 2 }, D3B: { e: 3, sk: ['redeyes', 'pimples'], vk: ['rad'] }, D3D: { e: 2, vk: ['fever', 'rad'] }, D3E: { e: 1, vk: ['fever'] },
+      D3F: { e: 2, sk: ['redeyes', 'pimples'] }, D3G: { e: 3, sk: ['redeyes', 'tentacles', 'spikes'], vk: ['shake', 'fever'] }, D3H: { e: 2 }, D3I: { e: 3 }
+    };
+  }
   function generate(seed, day, idx) {
     const r = EP.RNG(EP.hash(seed, 'visitor', day, idx));
     const def = D().get(day), sc = EP.story && EP.story.scripted(day, idx);
@@ -80,38 +91,54 @@
     };
     const subtle = () => r.chance(def.subtle);
     let errKeys, signKeys, vitKeys = [];
-    if (sc) { errKeys = sc.err.slice(); signKeys = sc.signs.slice(); vitKeys = day >= 3 && sc.vit ? sc.vit.map((k) => ({ fast: 'fever', slow: 'shake', irregular: 'rad', weak: 'vomit' })[k] || k) : []; }
+    if (sc) {
+      errKeys = sc.err.slice(); signKeys = sc.signs.slice(); vitKeys = day >= 3 && sc.vit ? sc.vit.map((k) => ({ fast: 'fever', slow: 'shake', irregular: 'rad', weak: 'vomit' })[k] || k) : [];
+      // a hand-set fault list for this place in the day's order wins over the story character's own
+      const spec = specTable(idx)[def.order && def.order[idx]];
+      if (spec) { errKeys = spec.ek ? spec.ek.slice() : r.shuffle(D().CRIT.map((c) => c.key)).slice(0, spec.e || 0); signKeys = spec.sk ? spec.sk.slice() : r.shuffle(D().VIS.map((c) => c.key)).slice(0, spec.s || 0); vitKeys = (spec.vk || []).slice(); }
+    }
     else {
-      // pick the band first, then how many faults the truth has, split across both notebooks
-      const two = D().rulesFor(day) === 2, nV = day >= 2 ? D().VIS.length : 0;
-      const pK = day >= 2 ? Math.min(0.3, def.mutant + 0.04) : 0, pQ = Math.min(0.4, def.err * 0.5), pM = two ? 0.2 : 0;
+      /* pick the band first, then a point total inside it, then split the points across the notebooks:
+         a papers fault is 1 point, a body sign or a vital 2 points */
+      const nV = day >= 2 ? D().VIS.length : 0, nT = day >= 3 ? 4 : 0, maxPts = 5 + 2 * nV + 2 * nT;
+      const pK = day >= 2 ? Math.min(0.3, def.mutant + 0.04) : 0, pQ = day >= 2 ? Math.min(0.4, def.err * 0.5) : 0, pM = day >= 2 ? 0.2 : Math.min(0.4, def.err * 0.5);
       const roll = r.next();
       // some days run to a fixed order of verdicts; otherwise the band is rolled
       let band = (def.order && def.order[idx]) || (roll < pK ? 'K' : roll < pK + pQ ? 'Q' : roll < pK + pQ + pM ? 'M' : 'P');
-      // B: passes by a hair (exactly three faults); X: the one who changes at the glass
+      // B: passes by a hair (exactly three points); X: the one who changes at the glass
       const barely = band === 'B'; if (barely) band = 'P'; if (band === 'X') band = 'K';
       const visVit = band === 'V'; if (visVit) band = 'Q'; // quarantined for what they show and what the monitor says
       const q7 = band === 'Q7'; if (q7) band = 'Q'; // one point short of KILL
-      const one = band === 'ONE'; if (one) band = 'P';
-      const p23 = band === 'P23'; if (p23) band = 'P'; // passes, but with two or three things wrong // one of everything: a paper fault, a body sign, a vital
-      const total = p23 ? r.int(2, 3) : q7 ? 7 : one ? 3 : barely ? 3 : band === 'P' ? r.weighted([[0, 4], [1, 3], [2, 2], [3, 1.5]]) : band === 'M' ? r.int(4, 5) : band === 'Q' ? (two ? r.int(6, 7) : r.int(4, day >= 2 ? 6 : 5)) : (two ? r.int(8, 10) : r.int(7, 10));
-      // from day 3 the heart monitor carries up to three of the faults (too fast or too slow, irregular, weak)
-      const rv = EP.RNG(EP.hash(seed, 'vit', day, idx)), nT = day >= 3 ? 4 : 0;
-      let nVit = 0;
-      if (nT) { const lo = Math.max(0, total - 11), hi = Math.min(nT, total); nVit = band === 'P' ? Math.min(hi, Math.max(lo, rv.weighted([[0, 5], [1, 2]]))) : rv.int(lo, hi); }
-      if (visVit && nT) nVit = Math.max(1, Math.min(nVit, total - 1));
-      if (one && nT) nVit = 1;
-      let nVis = 0;
-      const rest = total - nVit;
-      if (nV) { const lo = Math.max(0, rest - 5), hi = Math.min(nV, rest); nVis = band === 'P' ? Math.min(hi, Math.max(lo, r.weighted([[0, 5], [1, 2], [2, 1]]))) : r.int(lo, hi); }
-      if (visVit && nV) nVis = Math.max(1, nVis);
-      if (one && nV) nVis = 1;
-      errKeys = r.shuffle(D().CRIT.map((c) => c.key)).slice(0, rest - nVis);
+      const one = band === 'ONE'; if (one) band = 'P'; // one of everything: a paper fault, a body sign, a vital
+      const p23 = band === 'P23'; if (p23) band = 'P'; // passes, but with two or three points against them
+      if (band === 'K' && maxPts < 11) band = 'M'; if (band === 'Q' && maxPts < 7) band = 'M';
+      const total = one ? 1 + (nV ? 2 : 0) + (nT ? 2 : 0) : p23 ? r.int(2, 3) : q7 ? 10 : barely ? 3 : band === 'P' ? r.weighted([[0, 4], [1, 3], [2, 2], [3, 1.5]]) : band === 'M' ? r.int(4, Math.min(6, maxPts)) : band === 'Q' ? r.int(7, 10) : r.int(11, Math.min(12, maxPts));
+      const rv = EP.RNG(EP.hash(seed, 'vit', day, idx));
+      // every way of making the total from e papers faults, s body signs and t vitals
+      const ways = [];
+      for (let e = 0; e <= 5; e++) for (let s2 = 0; s2 <= nV; s2++) for (let t2 = 0; t2 <= nT; t2++) {
+        if (e + 2 * s2 + 2 * t2 !== total) continue;
+        if (visVit && nV && nT && (!s2 || !t2)) continue;
+        if (one && (e !== 1 || s2 !== (nV ? 1 : 0) || t2 !== (nT ? 1 : 0))) continue;
+        // passing citizens mostly carry paper faults; the sick ones show it on the body and the monitor
+        const wgt = band === 'P' ? 1 / Math.pow(1 + s2 + t2, 2) : band === 'K' ? 1 + s2 + t2 : 1;
+        ways.push([[e, s2, t2], wgt]);
+      }
+      const pick = ways.length ? rv.weighted(ways) : [Math.min(5, total), 0, 0];
+      const nVis = pick[1], nVit = pick[2];
+      errKeys = r.shuffle(D().CRIT.map((c) => c.key)).slice(0, pick[0]);
       signKeys = r.shuffle(D().VIS.map((c) => c.key)).slice(0, nVis);
       vitKeys = rv.shuffle(['vomit', 'shake', 'fever', 'rad']).slice(0, nVit);
       // day 5's hand-set citizens: exact faults rather than a band
-      const spec = { Q5: { e: 2, s: 2, vk: ['rad', 'fever'] }, B2: { e: 1, sk: [idx % 2 ? 'spikes' : 'redeyes'] }, RF: { e: 2, s: 0, vk: ['rad', 'fever'] } }[def.order && def.order[idx]];
-      if (spec) { errKeys = r.shuffle(D().CRIT.map((c) => c.key)).slice(0, spec.e); signKeys = spec.sk ? spec.sk.slice() : r.shuffle(D().VIS.map((c) => c.key)).slice(0, spec.s || 0); vitKeys = (spec.vk || []).slice(); }
+      const SPEC = specTable(idx);
+      Object.assign(SPEC, {
+        // day 11, in order: red eyes and two faults on the papers (4: the officer's decision) · a wrong name and a fever (3: pass) ·
+        // red eyes, tentacles, pimples and two paper faults (8: quarantine) · vomiting, fever, red eyes, tentacles, pimples (10: quarantine) ·
+        // a wrong name, a wrong expiry and a fever (4: passes) · [a kill] · red eyes, pimples, tentacles and three paper faults (9: quarantine) · 12 points (kill)
+        D11A: { e: 2, sk: ['redeyes'] }, D11B: { ek: ['name'], vk: ['fever'] }, D11C: { e: 2, sk: ['redeyes', 'tentacles', 'pimples'] }, D11D: { e: 0, sk: ['redeyes', 'tentacles', 'pimples'], vk: ['vomit', 'fever'] },
+        D11E: { ek: ['name', 'expiry'], vk: ['fever'] }, D11G: { e: 3, sk: ['redeyes', 'pimples', 'tentacles'] }, D11H: { e: 2, s: 3, vk: ['vomit', 'shake'] } });
+      const spec = SPEC[def.order && def.order[idx]];
+      if (spec) { errKeys = spec.ek ? spec.ek.slice() : r.shuffle(D().CRIT.map((c) => c.key)).slice(0, spec.e || 0); signKeys = spec.sk ? spec.sk.slice() : r.shuffle(D().VIS.map((c) => c.key)).slice(0, spec.s || 0); vitKeys = (spec.vk || []).slice(); }
     }
     errKeys.forEach((k) => { const c = D().CRIT.find((q) => q.key === k); if (!c) return; v.errors |= c.bit; mutatePaper(r, v, k, sc ? false : subtle(), valid, sc && sc.paperName); });
     if (sc && !errKeys.includes('reason')) v.paper.reason = valid[(idx + day) % valid.length];
@@ -130,7 +157,7 @@
       v.rad = vitKeys.includes('rad') ? (sub ? rh.range(1.0, 1.25) : rh.range(1.6, 6.5)) : (sub ? rh.range(0.7, 0.95) : rh.range(0.08, 0.35)); }
     const has = (k) => signKeys.includes(k);
     Object.assign(v.vis, { veins: has('veins'), tentacles: has('tentacles'), cuts: has('cuts'), redeyes: has('redeyes'), holes: has('holes'), spikes: has('spikes'), pimples: has('pimples') });
-    v.total = errKeys.length + signKeys.length + vitKeys.length;
+    v.total = D().points(errKeys.length, signKeys.length, vitKeys.length);
     v.verdict = D().verdictFor(v.total, day);
     v.mutant = v.verdict === 'K';
     if (v.mutant) Object.assign(v.vis, { grey: true, twitch: true, mutant: true });

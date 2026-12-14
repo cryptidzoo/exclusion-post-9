@@ -62,18 +62,19 @@
         bye: 'You will regret this, guard. I remember faces.' }
     ],
     3: [
-      { name: 'Raisa Kuznetsova', sex: 'f', age: 40, look: L(2, 0, 'bun', { coat: 0x5a5040, w: 1.08 }), err: ['reason'], signs: ['redeyes'], vit: ['fast'], reason: false, voice: { pitch: 1.1, rate: 1.05, v: 13 },
-        greet: 'Kuznetsova. I cooked for the reactor canteen. Six hundred plates a day.',
-        story: ['My eyes are red from onions, not your sickness. Thirty kilos of onions a day.', 'The men from block three stopped eating the week before. They just sat and smiled.', 'I go to my brother. Write whatever reason you want.'],
-        bye: 'Eat something hot today, guard.' },
+      // the day-3 story citizens sit at their places in the day's order (days.js); the empty places are drawn
+      null,
       { name: 'Lev Egorov', sex: 'm', age: 66, look: L(4, 3, 'bald', { glasses: true, beard: 'full', coat: 0x44443c, w: 0.95 }), err: ['name', 'expiry'], signs: ['pimples'], vit: ['irregular'], reason: true, voice: { pitch: 0.65, rate: 0.8, v: 14 },
         greet: 'Professor Egorov. Biology, Zaretsk institute. You may have read my work. No, of course not.',
         story: ['The change is not radiation, young man. It is something the reactor woke up in the groundwater.', 'It moves through blood, slowly at first. The veins go blue under ultraviolet. Look, if you like.', 'I am old. I would like to die as myself. That is the whole of my reason.'],
         bye: 'Interesting. Your decision is very interesting.' },
-      { name: 'Zoya Petrova', sex: 'f', age: 29, look: L(1, 1, 'long', { coat: 0x3a3f34, eye: '#3a5a3a' }), err: ['id', 'dob', 'reason'], signs: ['pimples', 'tentacles'], vit: ['weak'], reason: false, voice: { pitch: 1.2, rate: 0.9, v: 15 },
-        greet: 'Please. My baby is asleep, please speak quietly. Petrova, Zoya.',
-        story: ['She has not cried for two days. Babies cry, yes? She is just tired.', 'There is something on my neck. I keep my scarf on so she does not see it.', 'My husband went into the forest to find wood. He came back different and I ran.'],
-        bye: 'Not her. Whatever you do to me, not her.' },
+      null,
+      null,
+      null,
+      { name: 'Raisa Kuznetsova', sex: 'f', age: 40, look: L(2, 0, 'bun', { coat: 0x5a5040, w: 1.08 }), err: ['reason'], signs: ['redeyes'], vit: ['fast'], reason: false, voice: { pitch: 1.1, rate: 1.05, v: 13 },
+        greet: 'Kuznetsova. I cooked for the reactor canteen. Six hundred plates a day.',
+        story: ['My eyes are red from onions, not your sickness. Thirty kilos of onions a day.', 'The men from block three stopped eating the week before. They just sat and smiled.', 'I go to my brother. Write whatever reason you want.'],
+        bye: 'Eat something hot today, guard.' },
       { name: 'Kirill Novikov', sex: 'm', age: 35, look: L(3, 0, 'cap', { scar: true, beard: 'stubble', coat: 0x4a5236, w: 1.04 }), err: ['name', 'id', 'expiry', 'dob', 'reason'], signs: ['spikes', 'pimples', 'redeyes'], vit: ['slow', 'irregular', 'weak'], reason: false, voice: { pitch: 0.5, rate: 0.75, v: 16 },
         greet: 'Open… the barrier. I am… Novikov. I am Novikov.',
         story: ['I was a soldier. Then I was in the trees. The trees are warm inside.', 'My papers are good papers. I made them myself. With my hands. My new hands.', 'They are waiting for you, behind the wire. They are so patient.'],
@@ -81,7 +82,12 @@
       { name: 'Tamara Orlova', sex: 'f', age: 52, look: L(0, 3, 'short', { glasses: true, coat: 0x2c3440 }), err: [], signs: [], reason: true, voice: { pitch: 1.0, rate: 1.0, v: 17 },
         greet: 'Orlova, from the district post office. I am the one who sends you your mail, dear.',
         story: ['Half the parcels coming here are vodka and dirty magazines. You know that, yes?', 'Somebody keeps posting letters addressed to the forest. No street, no house. Just "the forest".', 'I am going to my daughter in Krasnodol. She has a cat I have never met.'],
-        bye: 'Check your parcels carefully, dear.' }
+        bye: 'Check your parcels carefully, dear.' },
+      null,
+      { name: 'Zoya Petrova', sex: 'f', age: 29, look: L(1, 1, 'long', { coat: 0x3a3f34, eye: '#3a5a3a' }), err: ['id', 'dob', 'reason'], signs: ['pimples', 'tentacles'], vit: ['weak'], reason: false, voice: { pitch: 1.2, rate: 0.9, v: 15 },
+        greet: 'Please. My baby is asleep, please speak quietly. Petrova, Zoya.',
+        story: ['She has not cried for two days. Babies cry, yes? She is just tired.', 'There is something on my neck. I keep my scarf on so she does not see it.', 'My husband went into the forest to find wood. He came back different and I ran.'],
+        bye: 'Not her. Whatever you do to me, not her.' }
     ]
   };
 
@@ -114,9 +120,11 @@
       { text: 'Ozerki… every door was open from the inside.', reply: 'From the inside. Yes. That is how it is in every village they emptied.' }
     ],
     lore: 'That was Kamenka. Two hundred people. After the reactor at Volkovo-2 the water changed, and the people who drank it walked into the forest one night, all together, singing. Some come back. They knock. They want to be let in. Be careful, comrade. The next ones at your window may already be one of them.',
-    rules: 'New orders from the Commission. The conditions change: read the new sheet by the window. And these are yours now: a thermometer and a radiation reader on the side desk, and the vitals notebook. Scan every citizen. Watch them as well: if they shake, or throw up at your glass, that goes in the notebook too.',
+    rules: 'New orders from the Commission. The vitals count now, two points a box, the same as the body exam: read the new sheet by the window. These are yours now: a thermometer and a radiation reader on the side desk, and the vitals notebook. Scan every citizen. Watch them as well: if they shake, or throw up at your glass, that goes in the notebook too.',
     town1: 'Listen. Kamenka, out of the side door and left at the fork: it is going bad. Black stains in the ground, purple ones, and they spread a little more every hour. Whatever is in those holes is what turns people. Three of the big ones are standing guard over it.',
     town2: 'I had a crate dropped at the edge of the village. A long bag of steel poles, six of them, and a satchel of mini breakers. A pole into every spot, pressed right down. The black ones need only the pole. The purple ones need the pole, then a mini breaker: flick its four levers on and clamp it to the pole. When the tip goes green, it is sealed. Go. The window waits.',
+    rb1: 'Listen to me. That was not the fuse. Command says the whole line is dead from the radio base "Luch": the big concrete block out in the forest, past the villages. Five large breakers feed this post. Somebody switched them off, or something did.',
+    rb2: 'Out of the side door, up the forest trail, and at the fork go straight on, down the middle path. Forget today\'s checks, this is the only job now. Every mini breaker first, then the large ones. Gas mask on outside the wire, take your torch and every round you have. Go.',
     kill1: 'Stand aside, let me show you this one. Count with me. Papers: everything wrong. Body: look at the eyes, the arms. Vitals: read the scanner. Eleven. Eight or more is red. KILL.',
     kill2: 'Draw the red mark on the folder, hand it through, and step back from the glass. The guards do the rest. You do not look away, and you do not hesitate. Hesitating is how posts go quiet.',
     kill3: 'Like that. It is not a person any more. Remember the count, not the face.',

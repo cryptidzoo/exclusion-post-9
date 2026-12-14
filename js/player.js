@@ -1,11 +1,12 @@
 /* First-person guard: movement, collision, mouse look, weapons, items, interaction, health and stress */
 (function (EP) {
+  let P_CLIP = null;
   'use strict';
   const $ = EP.$;
   const P = {
     x: -6, y: 0, z: 2, yaw: Math.PI / 2, pitch: 0, vx: 0, vz: 0, crouch: 0, stamina: 1,
     hp: 100, stress: 0, dead: false, seated: -1, flash: false, battery: 100, aim: 0,
-    slot: 0, reloadT: 0, fireT: 0, recoil: 0, bob: 0, stepAcc: 0, holdT: 0, holdId: null, locked: false, sens: EP.store.get('sens', 1),
+    slot: 0, reloadT: 0, fireT: 0, recoil: 0, bob: 0, stepAcc: 0, holdT: 0, holdId: null, locked: false, sens: EP.store.get('sens', 1), lookDX: 0, lookDY: 0, mx: 0.5, my: 0.5, zoomFov: 0,
     inv: null
   };
   // everything that can sit in one of the three hotbar slots
@@ -18,17 +19,19 @@
   const KINDS = Object.keys(DEFS), BAR = 3, EMPTY = { id: '', name: 'Empty hands', kind: 'none' };
   function cur() { const k = P.inv && P.inv.bar && P.inv.bar[P.slot]; return k && DEFS[k] ? Object.assign({ id: k }, DEFS[k]) : EMPTY; }
   const GUNS = {
-    pistol: { mag: 8, ammo: 'pistol', dmg: 34, rate: 0.26, reload: 1.3, spread: 0.012, pellets: 1, range: 60, snd: 'pistol', kick: 0.04 },
-    shotgun: { mag: 6, ammo: 'shells', dmg: 15, rate: 0.85, reload: 2.4, spread: 0.07, pellets: 8, range: 26, snd: 'shotgun', kick: 0.12 },
+    pistol: { mag: 8, ammo: 'pistol', dmg: 34, small: 14.5, rate: 0.26, reload: 1.3, spread: 0.012, pellets: 1, range: 60, snd: 'pistol', kick: 0.04 },
+    shotgun: { mag: 6, ammo: 'shells', dmg: 15, small: 8, rate: 0.85, reload: 2.4, spread: 0.07, pellets: 8, range: 26, snd: 'shotgun', kick: 0.12 },
     rifle: { mag: 5, ammo: 'rifle', dmg: 95, rate: 1.1, reload: 2.8, spread: 0.002, pellets: 1, range: 120, snd: 'rifle', kick: 0.14 }
   };
   // baton: hard hits that knock the changed back; hammer: light hits, mends wire
+  const SMALL_T = ['mutant', 'brood', 'crawler', 'husk', 'screamer', 'mimic', 'stalker'];
   const MELEE = { baton: { dmg: 34, rate: 0.55, reach: 2.3, kb: 1 }, hammer: { dmg: 16, rate: 0.6, reach: 2.1, kb: 0.35, repair: 14 } };
   const keys = {};
   let W, cam, gunGroup, gunModels = {}, muzzle, tracerPool = [], sparks = [];
   let fpArm = null, fpHand = null, fpHand2 = null, body = null, vestHeld = null, maskHeld = null;
   const icons = {};
   // where the gloved right hand grips each thing you hold (in the gun group's space)
+  const CLIPGRIP = [-0.145, -0.09, 0.02, 1.1, 0.0, -0.6]; P_CLIP = CLIPGRIP; // left hand on the clipboard's left edge
   const GRIP = { mask: [0, -0.07, 0.0, 0.1], pistol: [0.0, -0.05, 0.03, 0.25], shotgun: [0.0, -0.06, 0.1, 0.15], rifle: [0.0, -0.04, -0.02, 0.1], baton: [0.05, -0.01, -0.03, -0.3], hammer: [0.06, -0.09, 0.07, 0.4], medkit: [0, -0.06, -0.02, 0], cig: [0, -0.06, -0.02, 0], battery: [0, -0.06, -0.02, 0], vodka: [0, -0.07, -0.03, 0], h_id: [-0.02, -0.09, 0.08, 0.6], h_paper: [-0.02, -0.1, 0.1, 0.6], h_folder: [0.03, -0.12, 0.12, 0.6], h_marker_g: [0, -0.05, 0, 0.6], h_marker_y: [0, -0.05, 0, 0.6], h_marker_r: [0, -0.05, 0, 0.6], h_jerry: [0, 0.07, -0.05, 0], h_bag: [0.0, 0.06, -0.06, 0], h_parcel: [0.11, -0.12, 0.05, 0], h_sheet1: [0.09, -0.13, 0.01, 0.2], h_sheet2: [0.09, -0.13, 0.01, 0.2], h_nb1: [0.11, -0.12, 0.02, 0.2], h_nb2: [0.11, -0.12, 0.02, 0.2], h_nb3: [0.11, -0.12, 0.02, 0.2], h_sheet3: [0.09, -0.13, 0.01, 0.2], h_corpse: [0, 0.08, -0.08, 0], h_labbox: [0.11, -0.12, 0.05, 0] };
 
   function freshInv() {
@@ -122,10 +125,17 @@
         P.cursor.x = EP.clamp(P.cursor.x + e.movementX * 0.0022 * P.sens, -0.6, 0.6); P.cursor.y = EP.clamp(P.cursor.y - e.movementY * 0.0022 * P.sens, -0.9, 0.7);
         return;
       }
+      /* the look is smoothed: mouse movement is banked and fed into the view over a few frames (no jitter, no lost
+         movement), and turning has no limit: all the way round as many times as you like */
       const s = 0.0022 * P.sens * (P.aim > 0.5 ? 0.6 : 1);
-      P.yaw -= e.movementX * s; P.pitch -= e.movementY * s;
-      P.pitch = EP.clamp(P.pitch, -1.45, 1.45);
+      // ignore the odd huge jump some browsers report when the pointer lock starts or the window regains focus
+      const mx = Math.abs(e.movementX) > 400 ? 0 : e.movementX, my = Math.abs(e.movementY) > 400 ? 0 : e.movementY;
+      P.lookDX += -mx * s; P.lookDY += -my * s;
+      if (P.pseudo) { P.mx = e.clientX / Math.max(1, window.innerWidth); P.my = e.clientY / Math.max(1, window.innerHeight); }
     });
+    // without a real pointer lock (some embedded frames refuse it) the pointer stops at the edge of the window:
+    // holding it near the left or right edge keeps turning, so you can still look all the way round
+    document.addEventListener('mouseleave', () => { P.mx = 0.5; P.my = 0.5; });
     document.addEventListener('mousedown', (e) => {
       if (!P.locked) return;
       if (e.button === 0) { keys.fireQ = true; keys.mouse0 = true; }
@@ -272,9 +282,9 @@
     // things carried in the hand
     const paperM = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
     const held = (w, d, c) => { const gg = new THREE.Group(); const m = new THREE.Mesh(new THREE.BoxGeometry(w * 0.5, 0.006, d * 0.5), paperM(c)); m.rotation.x = 0.7; m.position.set(-0.05, -0.06, 0.05); gg.add(m); return gg; };
-    gunModels.h_id = held(0.11, 0.15, 0x7a2a1a); gunModels.h_paper = held(0.2, 0.28, 0xd7dfc9); gunModels.h_folder = held(0.34, 0.46, 0xc0a46a);
+    gunModels.h_id = held(0.11, 0.15, 0x7a2a1a); gunModels.h_paper = held(0.2, 0.28, 0xd7dfc9); gunModels.h_folder = held(0.34, 0.46, 0x2c1a0b); gunModels.h_folder.children[0].scale.y = 5; // a dark, thick, padded case file
     // the notebook is a real clipboard held up in front of you; its sheet is a live canvas you check off
-    const clip = (tex) => { const gg = new THREE.Group(); const board = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.33, 0.008), new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.8 })); gg.add(board);
+    const clip = (tex) => { const gg = new THREE.Group(); const board = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.33, 0.008), new THREE.MeshStandardMaterial({ color: 0x2e1c0c, roughness: 0.8 })); gg.add(board);
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.29), new THREE.MeshBasicMaterial({ map: tex })); sheet.position.set(0, -0.01, 0.0052); gg.add(sheet);
       const cl = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.02), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.8, roughness: 0.3 })); cl.position.set(0, 0.16, 0.01); gg.add(cl);
       gg.userData.sheet = sheet; return gg; };
@@ -356,6 +366,7 @@
     buildIcons(); renderHotbar();
     showSlot();
   }
+  EP.clipGrip = () => P_CLIP;
   function showSlot() {
     for (const k in gunModels) gunModels[k].visible = false;
     P.raiseT = 0.22;
@@ -372,8 +383,11 @@
     if (fpHand) { const gp = GRIP[gk]; fpHand.visible = !!gp; if (gp) { fpHand.position.set(gp[0], gp[1], gp[2]); fpHand.rotation.set(gp[3], 0, 0); } }
     if (fpHand2) {
       const sg = gunModels.shotgun, two = gk === 'shotgun' && sg && sg.userData.pump;
-      fpHand2.visible = !!two;
+      /* a clipboard is held by its left edge in the left hand, clear of the sheet, so every line on it can be read */
+      const clipHeld = /^h_nb[123]$/.test(gk || '');
+      fpHand2.visible = !!two || clipHeld;
       if (two) placeLeft();
+      else if (clipHeld) { fpHand.visible = false; fpHand2.position.set(CLIPGRIP[0], CLIPGRIP[1], CLIPGRIP[2]); fpHand2.rotation.set(CLIPGRIP[3], CLIPGRIP[4], CLIPGRIP[5]); }
     }
     if (P.held) return;
     const s = cur();
@@ -444,6 +458,8 @@
       EP.audio.clank(hit.x, hit.z, 1.0); splat(hit.x, 1.3, hit.z, 0x3a0a08); P.shake = Math.max(P.shake || 0, 0.12);
       return;
     }
+    // the radio base: the steel doors you can beat open
+    if (EP.rb && EP.rb.meleeDoor(P.x, P.z, dx, dz, Mx.reach)) { EP.audio.clank(P.x + dx, P.z + dz, 1.0); P.shake = Math.max(P.shake || 0, 0.1); return; }
     if (s.id === 'hammer') {
       // mend the closest damaged fence panel in front of you
       let best = null;
@@ -494,6 +510,9 @@
     const o = new THREE.Vector3(); cam.getWorldPosition(o);
     const spread = G.spread * (P.aim > 0.5 ? 0.4 : 1) * (Math.hypot(P.vx, P.vz) > 1 ? 1.6 : 1);
     const dmgBy = {};
+    // the radio base: a locked steel door in the line of fire takes the shot (once per trigger pull)
+    const door = EP.rb && EP.rb.rayDoor ? EP.rb.rayDoor(o, dir, G.range) : null;
+    if (door) { const mh = EP.monsters.rayHit(o.x, o.y, o.z, dir.x, dir.y, dir.z, G.range); if (!mh || mh.dist > door.dist) EP.rb.shootDoor(door.id, s.id); }
     for (let k = 0; k < G.pellets; k++) {
       const d = dir.clone(); d.x += (Math.random() - 0.5) * spread * 2; d.y += (Math.random() - 0.5) * spread * 2; d.z += (Math.random() - 0.5) * spread * 2; d.normalize();
       const wall = W.rayWalls(o.x, o.z, d.x, d.z, G.range);
@@ -503,7 +522,8 @@
       let end = Math.min(G.range, wall, o.y / Math.max(0.0001, -d.y) > 0 && d.y < 0 ? o.y / -d.y : 999);
       if (hit && hit.dist < end) {
         end = hit.dist;
-        const dmg = G.dmg * (hit.head ? 1.8 : 1);
+        // against the small mutants: eight pistol rounds or two shotgun shells to the body
+        const dmg = (G.small && SMALL_T.indexOf(hit.type) >= 0 ? G.small : G.dmg) * (hit.head ? 1.8 : 1);
         dmgBy[hit.id] = (dmgBy[hit.id] || 0) + dmg;
         splat(o.x + d.x * end, o.y + d.y * end, o.z + d.z * end, 0x5a0a08);
       } else if (ch && ch.dist < end) { end = ch.dist; EP.bus.emit('hitCull', ch.id, G.dmg, false); splat(o.x + d.x * end, o.y + d.y * end, o.z + d.z * end, 0x7a0a08); }
@@ -713,8 +733,31 @@
 
   // ---------- per-frame ----------
   const fwd = new THREE.Vector3();
+  function look(dt) {
+    if (!P.locked || P.dead) { P.lookDX = 0; P.lookDY = 0; edgeShow(0); return; }
+    // bank the mouse and feed it in smoothly: ~90% within 0.08 s
+    const k = 1 - Math.exp(-dt * 30), dx = P.lookDX * k, dy = P.lookDY * k;
+    P.lookDX -= dx; P.lookDY -= dy; P.yaw += dx; P.pitch += dy;
+    // edge turning when the pointer is not really locked
+    let ex = 0;
+    if (P.pseudo && !P.busy && !/^nb[123]$/.test(P.held)) {
+      const E = 0.09; ex = P.mx < E ? -(E - P.mx) / E : P.mx > 1 - E ? (P.mx - (1 - E)) / E : 0;
+      const ey = P.my < 0.06 ? -(0.06 - P.my) / 0.06 : P.my > 0.94 ? (P.my - 0.94) / 0.06 : 0;
+      P.yaw -= ex * 2.8 * P.sens * dt; P.pitch -= ey * 1.4 * P.sens * dt;
+    }
+    edgeShow(ex);
+    P.pitch = EP.clamp(P.pitch, -1.45, 1.45);
+    if (Math.abs(P.yaw) > 1e4) P.yaw = P.yaw % (Math.PI * 2);
+  }
+  let edgeEl = null, edgeOn = 0;
+  function edgeShow(ex) {
+    const v = ex < -0.05 ? -1 : ex > 0.05 ? 1 : 0; if (v === edgeOn) return; edgeOn = v;
+    if (!edgeEl) { edgeEl = document.getElementById('edgeTurn'); if (!edgeEl) return; }
+    edgeEl.className = v < 0 ? 'l' : v > 0 ? 'r' : '';
+  }
   function update(dt) {
     const seated = P.seated >= 0;
+    look(dt);
     // look/fov
     const baseFov = EP.store.get('fov', 75);
     P.aim = EP.damp(P.aim, keys.mouse2 && P.locked && !P.held && cur().kind === 'gun' ? 1 : 0, 12, dt);
@@ -729,11 +772,13 @@
       const running = sprint && mz < 0 && P.stamina > 0.05 && !crouchK;
       let speed = running ? 5.6 : 3.1; if (crouchK) speed = 1.6; if (P.aim > 0.5) speed *= 0.6;
       if (P.hp < 30) speed *= 0.85;
-      P.stamina = EP.clamp(P.stamina + (running && (mx || mz) ? -dt * 0.18 : dt * 0.12), 0, 1);
+      P.stamina = 1; // players can run for as long as they like (Julian)
       const sy = Math.sin(P.yaw), cyw = Math.cos(P.yaw);
       const tvx = (mx * cyw + mz * sy) * speed, tvz = (-mx * sy + mz * cyw) * speed;
       P.vx = EP.damp(P.vx, tvx, 12, dt); P.vz = EP.damp(P.vz, tvz, 12, dt);
       let nx = P.x + P.vx * dt, nz = P.z + P.vz * dt;
+      // thrown back by a heavy blow (the radio base spider)
+      if (P.kbT > 0) { P.kbT -= dt; nx += (P.kbx || 0) * dt; nz += (P.kbz || 0) * dt; }
       const lvl = P.y < -3 ? 3 : P.y > 1.5 ? 1 : 0;
       [nx, nz] = W.collide(nx, nz, 0.33, null, lvl);
       const moved = Math.hypot(nx - P.x, nz - P.z);
@@ -755,7 +800,7 @@
       cam.rotation.y = P.yaw + drunkSway + shake;
       cam.rotation.x = P.pitch + P.recoil * 0.5 + shake;
       cam.rotation.z = P.dead ? 0.6 : Math.sin(P.bob) * 0.006 + drunkSway * 0.4;
-      const fovT = baseFov - P.aim * 18 + (running && moved > 0.01 ? 6 : 0);
+      const fovT = P.zoomFov || (baseFov - P.aim * 18 + (running && moved > 0.01 ? 6 : 0));
       if (Math.abs(cam.fov - fovT) > 0.05) { cam.fov = EP.damp(cam.fov, fovT, 10, dt); cam.updateProjectionMatrix(); }
     }
     P.recoil = EP.damp(P.recoil, 0, 10, dt);
@@ -777,7 +822,7 @@
         const k = pr < 0.15 ? 0 : pr < 0.4 ? (pr - 0.15) / 0.25 : pr < 0.65 ? 1 - (pr - 0.4) / 0.25 : 0;
         if (k > 0 && !P.pumpSnd) { P.pumpSnd = 1; EP.audio.click(260, 0.08); } else if (k === 0) P.pumpSnd = 0;
         gunModels.shotgun.userData.pump.position.z = -0.32 + 0.08 * k;
-        if (fpHand2 && fpHand2.visible) placeLeft();
+        if (fpHand2 && fpHand2.visible && gunModels.shotgun && gunModels.shotgun.visible) placeLeft();
       }
       const anim = EP.desk.handAnim ? EP.desk.handAnim() : null;
       if (anim) { gunGroup.position.y += anim.y || 0; gunGroup.rotation.z += anim.rz || 0; gunGroup.position.x += anim.x || 0; }

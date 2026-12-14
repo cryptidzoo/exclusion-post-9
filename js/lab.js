@@ -16,6 +16,7 @@
   const UY = 3.2, H1 = 3.2, H2 = 2.8;
   const LRAMP = { minX: -38.95, maxX: -37.2, minZ: 0.6, maxZ: 6.0 };   // the inside stairs, rising to the north... to +z
   const LANE = { minX: -30.2, maxX: -26, minZ: -10.5, maxZ: 6.4 };      // the fenced check lane
+  const QSCREEN = { z: -11.6, gap: -13.4 };                              // concrete in front of and beside the queue
   const CELL = { minX: -47, maxX: -41.6, minZ: -6, maxZ: -2.4 };       // upstairs
   const CELLDOOR = [-43.4, -2.4], CELL_IN = [-44.6, -4.1], CAGED = [-45.9, -4.9];
   const TABLE = [-42.4, 1.2], RACK = [-41.4, 4.0], BOXSPOT = [-43.3, 4.0], ARMBASE = [-42.4, 3.35];
@@ -141,6 +142,11 @@
       const col = addCol(x0, x1, z - 0.12, z + 0.12, 'wall');
       return { g, x: fx, slide, up: 0, target: 0, col, lamp, lampM, w };
     };
+    // the citizens still waiting stand behind solid concrete: nobody at the window can see who is next
+    { const cw = M(0x86857c, T.make('concrete')), cp = M(0x707068, T.make('concrete')), CH = 3.4;
+      const slabX = (x0, x1, z) => { box(x1 - x0, CH, 0.4, cw, (x0 + x1) / 2, CH / 2, z); for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / Math.max(1, Math.round((x1 - x0) / 3))) box(0.5, CH + 0.15, 0.55, cp, x, (CH + 0.15) / 2, z); addCol(x0, x1, z - 0.22, z + 0.22, 'wall'); };
+      const slabZ = (x, z0, z1) => { box(0.4, CH, z1 - z0, cw, x, CH / 2, (z0 + z1) / 2); for (let z = z0; z <= z1 + 0.01; z += (z1 - z0) / Math.max(1, Math.round((z1 - z0) / 3))) box(0.55, CH + 0.15, 0.5, cp, x, (CH + 0.15) / 2, z); addCol(x - 0.22, x + 0.22, z0, z1, 'wall'); };
+      slabX(-35.6, LANE.minX - 0.9, QSCREEN.z); slabZ(LANE.minX - 0.9, -22, QSCREEN.gap); }
     W.barriers = { north: steelDoor('n', -29.9, -27.3, LANE.minZ, -2.75), south: steelDoor('s', -30.1, -28.05, LANE.maxZ, -2.15) };
 
     // ---------- the lab building ----------
@@ -155,6 +161,8 @@
     { const tre = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), M(0xffffff, T.trefoil ? T.trefoil() : null, { at: 0.1 })); tre.position.set(B.maxX + 0.17, 2.6, 0.2); tre.rotation.y = Math.PI / 2; scene.add(tre); }
     // a little path across the road to the door
     { const pm = M(0x6b675c, T.make('asphalt')); floor(7.0, 1.6, pm, -33.5, 0.015, -2.0); }
+    // and a fence on both sides of it all the way across, so the walk to the lab feels safe
+    fence(LANE.minX - 0.9, -3.4, B.maxX, -3.4, 2.6); fence(LANE.minX - 0.9, -0.6, B.maxX, -0.6, 2.6);
     // upper floor: slab with the stair opening, walls, roof
     const slab = (x0, x1, z0, z1) => { box(x1 - x0, 0.14, z1 - z0, concD, (x0 + x1) / 2, UY - 0.07, (z0 + z1) / 2); floor(x1 - x0, z1 - z0, tile, (x0 + x1) / 2, UY + 0.005, (z0 + z1) / 2); };
     slab(B.minX, LRAMP.minX, B.minZ, B.maxZ); slab(LRAMP.minX, B.maxX, B.minZ, LRAMP.minZ); slab(LRAMP.minX, B.maxX, LRAMP.maxZ, B.maxZ);

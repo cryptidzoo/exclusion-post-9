@@ -11,6 +11,12 @@
 
   // ---------- notebook sheet canvases ----------
   function drawSheet(g, i, marks, signed, pages, torn) {
+    // a pad with no sheets left is just the bare brown board of the clipboard
+    if (!torn && pages <= 0) {
+      g.fillStyle = '#2e1c0c'; g.fillRect(0, 0, W, H);
+      for (let k = 0; k < 26; k++) { g.strokeStyle = 'rgba(' + (k % 2 ? '40,26,12' : '120,88,52') + ',.35)'; g.lineWidth = 1 + (k % 3); g.beginPath(); let y = k * 23 + (k * 7) % 11; g.moveTo(0, y); for (let x = 0; x <= W; x += 30) g.lineTo(x, y + Math.sin(x * 0.02 + k) * 4); g.stroke(); }
+      return;
+    }
     g.fillStyle = '#f2eee2'; g.fillRect(0, 0, W, H);
     g.strokeStyle = 'rgba(80,110,160,.25)'; g.lineWidth = 1; for (let y = 120; y < H; y += 31) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
     g.strokeStyle = 'rgba(180,40,30,.35)'; g.beginPath(); g.moveTo(52, 0); g.lineTo(52, H); g.stroke();
@@ -20,7 +26,7 @@
     g.fillText(i === 0 ? 'PAPERS CHECK' : i === 1 ? 'BODY EXAM' : 'VITALS', 64, 62);
     g.font = '18px "Special Elite", monospace'; g.fillStyle = '#5a4a30';
     g.fillText(i === 0 ? 'Mark what the entry paper gets wrong' : i === 1 ? 'Mark every sign on the citizen (UV for veins)' : 'Mark what the heart monitor shows', 64, 92);
-    if (!torn) { g.textAlign = 'right'; g.fillText(pages + ' sheets left', W - 16, H - 14); g.textAlign = 'left'; }
+    if (!torn) { g.textAlign = 'right'; g.fillText(pages + ' sheets left', i === 0 ? W - 16 : W - 104, H - 14); g.textAlign = 'left'; }
     crit(i).forEach((c, k) => {
       const y = ROW0 + k * ROWH;
       g.strokeStyle = '#1d1a14'; g.lineWidth = 3; g.strokeRect(64, y - 26, 34, 34);
@@ -29,7 +35,15 @@
     });
     const yS = ROW0 + crit(i).length * ROWH + 30;
     const n = crit(i).filter((c) => marks & c.bit).length;
-    g.fillStyle = '#3a2a14'; g.font = '20px "Special Elite", monospace'; g.fillText('Checked: ' + n, 64, yS - 6);
+    const per = i === 0 ? 1 : 2;
+    g.fillStyle = '#3a2a14'; g.font = '20px "Special Elite", monospace'; g.fillText('Checked: ' + n + '  =  ' + n * per + (n * per === 1 ? ' point' : ' points'), 64, yS - 6);
+    // body exam and vitals boxes are worth two points each: a little red +2 stamped at the bottom of the sheet
+    if (per === 2) {
+      g.save(); g.translate(W - 62, H - 66); g.rotate(-0.12);
+      g.strokeStyle = 'rgba(179,36,27,.85)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = 'rgba(179,36,27,.9)'; g.textAlign = 'center'; g.font = '700 28px Oswald, Impact, sans-serif'; g.fillText('+2', 0, 6);
+      g.font = '11px Oswald, sans-serif'; g.fillText('PER BOX', 0, 22); g.restore(); g.textAlign = 'left';
+    }
     g.strokeStyle = '#1d1a14'; g.lineWidth = 2; g.beginPath(); g.moveTo(64, yS + 52); g.lineTo(W - 40, yS + 52); g.stroke();
     g.fillText('Signature', 64, yS + 76);
     if (signed) { g.strokeStyle = '#20307a'; g.lineWidth = 3; g.beginPath(); let x = 80; g.moveTo(x, yS + 40); for (let k = 0; k < 14; k++) { x += 16; g.lineTo(x, yS + 26 + Math.sin(k * 1.7) * 14 + (k % 3) * 3); } g.stroke(); }
@@ -173,14 +187,20 @@
       if ((held === 'folder' && f.paper) || held === 'paper') right.appendChild(entryPaper(v)); else { const e = document.createElement('div'); e.className = 'foEmpty'; e.textContent = held === 'folder' ? 'No entry paper in the folder yet' : ''; right.appendChild(e); }
     } else { $('foDay').textContent = 'Nobody is at the window.'; }
     box.appendChild(left); box.appendChild(right);
+    // the signed sheets you put in the folder lie inside it, each as it was checked off
+    const sh = $('foSheets'); if (sh) { sh.textContent = '';
+      if (held === 'folder') [[f.s1, 0, f.m1], [f.s2, 1, f.m2], [f.s3, 2, f.m3]].forEach(([inside, i, marks]) => {
+        if (!inside) return; const c = document.createElement('canvas'); c.width = W; c.height = H; c.className = 'foSheet';
+        drawSheet(c.getContext('2d'), i, marks || 0, true, 0, true); sh.appendChild(c); }); }
     const st = $('foStatus'); st.textContent = '';
     if (held === 'folder') {
       const lines = [
-        [f.id, 'Passport inside'], [f.paper, 'Entry paper inside'], [f.s1, 'Papers sheet inside' + (f.s1 ? ' (' + f.c1 + ' checked)' : '')]
+        [f.id, 'Passport inside'], [f.paper, 'Entry paper inside'], [f.s1, 'Papers sheet inside' + (f.s1 ? ' (' + f.c1 + ' checked · ' + f.c1 + ' pt)' : '')]
       ];
-      if (f.needVis) lines.push([f.s2, 'Body exam sheet inside' + (f.s2 ? ' (' + f.c2 + ' checked)' : '')]);
-      if (f.needVit) lines.push([f.s3, 'Vitals sheet inside' + (f.s3 ? ' (' + f.c3 + ' checked)' : '')]);
-      lines.push([!!f.sym, f.sym ? 'Symbol: ' + { g: 'GREEN — pass', y: 'YELLOW — quarantine', r: 'RED — kill' }[f.sym] : 'No symbol drawn yet']);
+      if (f.needVis) lines.push([f.s2, 'Body exam sheet inside' + (f.s2 ? ' (' + f.c2 + ' checked · ' + f.c2 * 2 + ' pt)' : '')]);
+      if (f.needVit) lines.push([f.s3, 'Vitals sheet inside' + (f.s3 ? ' (' + f.c3 + ' checked · ' + f.c3 * 2 + ' pt)' : '')]);
+      if (f.s1 || f.s2 || f.s3) lines.push([true, 'Points so far: ' + EP.days.points(f.s1 ? f.c1 : 0, f.s2 ? f.c2 : 0, f.s3 ? f.c3 : 0)]);
+      lines.push([!!f.sym, f.sym ? 'Symbol: ' + { g: 'GREEN — pass', y: 'YELLOW — quarantine', r: 'RED — kill' }[f.sym] : 'No symbol drawn yet (1–3 green · 4–6 officer\'s decision: green or yellow · 7–10 yellow · 11–12 red)']);
       lines.forEach(([ok, t]) => { const li = document.createElement('li'); li.className = ok ? 'ok' : ''; li.textContent = (ok ? '✓ ' : '○ ') + t; st.appendChild(li); });
     }
   }
@@ -194,9 +214,9 @@
     const ul = document.createElement('ul'); EP.days.validReasons(seed, day).forEach((r) => { const li = document.createElement('li'); li.textContent = r; ul.appendChild(li); }); b.appendChild(ul);
     const h3 = document.createElement('h4'); h3.textContent = 'Papers notebook'; b.appendChild(h3);
     const ol = document.createElement('ol'); EP.days.CRIT.forEach((c) => { const li = document.createElement('li'); li.textContent = c.label + ' — ' + c.help; ol.appendChild(li); }); b.appendChild(ol);
-    if (day >= 2) { const h4 = document.createElement('h4'); h4.textContent = 'Body exam notebook'; b.appendChild(h4); const ol2 = document.createElement('ol'); EP.days.VIS.forEach((c) => { const li = document.createElement('li'); li.textContent = c.label + ' — ' + c.help; ol2.appendChild(li); }); b.appendChild(ol2); }
-    if (day >= 3) { const h5 = document.createElement('h4'); h5.textContent = 'Vitals notebook (scanner and what you see)'; b.appendChild(h5); const ol3 = document.createElement('ol'); EP.days.VIT.forEach((c) => { const li = document.createElement('li'); li.textContent = c.label + ' — ' + c.help; ol3.appendChild(li); }); b.appendChild(ol3); }
-    const p = document.createElement('p'); p.textContent = EP.days.bandsText(EP.game.state && EP.game.state.rules === 2 ? 3 : 1); b.appendChild(p);
+    if (day >= 2) { const h4 = document.createElement('h4'); h4.textContent = 'Body exam notebook · +2 points a box'; b.appendChild(h4); const ol2 = document.createElement('ol'); EP.days.VIS.forEach((c) => { const li = document.createElement('li'); li.textContent = c.label + ' — ' + c.help; ol2.appendChild(li); }); b.appendChild(ol2); }
+    if (day >= 3) { const h5 = document.createElement('h4'); h5.textContent = 'Vitals notebook (scanner and what you see) · +2 points a box'; b.appendChild(h5); const ol3 = document.createElement('ol'); EP.days.VIT.forEach((c) => { const li = document.createElement('li'); li.textContent = c.label + ' — ' + c.help; ol3.appendChild(li); }); b.appendChild(ol3); }
+    const p = document.createElement('p'); p.textContent = EP.days.bandsText(); b.appendChild(p);
     $('refView').classList.remove('hidden');
   }
   function closeRef() { D.refOpen = false; $('refView').classList.add('hidden'); }

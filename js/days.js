@@ -1,5 +1,5 @@
 /* Campaign: ten scripted days, then endless. Each day rolls 3d4 citizens, a list of valid reasons
-   for entry, how often and how subtly the entry papers lie, and what comes at night. */
+   for entry and how often and how subtly the entry papers lie. There is no night shift: the guards sleep. */
 (function (EP) {
   'use strict';
 
@@ -26,17 +26,16 @@
     { bit: 4, key: 'fever', label: 'High temperature', help: 'The thermometer reads 38.0 °C or more.' },
     { bit: 8, key: 'rad', label: 'Radiation', help: 'The radiation reader shows 1.00 µSv/h or more (it clicks fast).' }
   ];
-  // total boxes checked across both notebooks decides the symbol. From day 3 the lieutenant posts
-  // new conditions with a "maybe pass" band where green and yellow are both accepted.
+  /* points decide the symbol: every papers box is 1 point, every body exam box and every vitals box is 2 points.
+     1-3 wrong is a pass, 4-6 is the officer\'s decision (green or yellow are both accepted), 7-10 quarantine,
+     11-12 (or more) kill. */
+  const PTS = { papers: 1, body: 2, vitals: 2 };
   function rulesFor(day) { return day >= 3 ? 2 : 1; }
-  function verdictFor(count, day) {
-    if (rulesFor(day) === 2) return count >= 8 ? 'K' : count >= 6 ? 'Q' : count >= 4 ? 'M' : 'P';
-    return count >= 7 ? 'K' : count >= 4 ? 'Q' : 'P';
-  }
+  const points = (c1, c2, c3) => (c1 || 0) * PTS.papers + (c2 || 0) * PTS.body + (c3 || 0) * PTS.vitals;
+  function verdictFor(pts) { return pts >= 11 ? 'K' : pts >= 7 ? 'Q' : pts >= 4 ? 'M' : 'P'; }
   function accepts(verdict, drawn) { return verdict === drawn || (verdict === 'M' && (drawn === 'P' || drawn === 'Q')); }
-  function bandsText(day) {
-    return rulesFor(day) === 2 ? 'Pass (green): 0–3 wrong · Maybe pass (green or yellow): 4–5 wrong · Quarantine (yellow): 6–7 wrong · Kill (red): 8 or more wrong'
-      : 'Pass (green): 0–3 checked · Quarantine (yellow): 4–6 checked · Kill (red): 7 or more checked';
+  function bandsText() {
+    return 'Points: papers 1 per box, body exam 2 per box, vitals 2 per box · Pass (green): 1–3 (or none) · Officer\'s decision (green or yellow): 4–6 · Quarantine (yellow): 7–10 · Kill (red): 11–12 or more';
   }
   const BANDS = bandsText(1);
   const REASONS = ['Visiting family', 'Returning to work', 'Medical treatment', 'Evacuation order', 'Delivering supplies', 'Transfer to a new posting', 'Funeral', 'Collecting a pension', 'Tourism', 'Selling goods', 'Searching for relatives', 'Military service', 'University studies', 'Scientific work'];
@@ -48,14 +47,14 @@
     'Pick up the papers notebook. Check off every fault, sign it (Enter), rip the sheet out (R) and put it in the folder.',
     'From day 2 the body exam notebook checks the citizen: blue veins (only in UV light), tentacles, cuts, red eyes, holes in the face, spiky arms.',
     'From day 3 the thermometer and radiation reader on the side desk scan the citizen at the window (E on it). Watch them too: vomiting and shaking count. Fill the vitals notebook.',
-    'Count every box checked on all the sheets and read the conditions sheet on the wall beside the window. From day 3 the conditions change.',
-    'Each notebook holds five sheets. When one runs out, take a new one from the filing cabinet.',
+    'Add up the points: every papers box is 1 point, every body exam and vitals box is 2 points. 1–3 pass, 4–6 the officer\'s decision (green or yellow), 7–10 quarantine, 11–12 kill. The conditions sheet hangs beside the window.',
+    'Each clipboard holds five sheets. When one is used up it turns brown: pick it up, throw it in the bin beside the desk, and buy a new one for 2 coins from the clipboard drawer next to the filing cabinet.',
     'The air outside the wire is poison. Take a gas mask from the mask desk in the booth, select it and click to put it on: never leave the base without it.',
     'You carry three things at once. Put something down (X) to make room for something new.',
-    'At night, Sector Command posts three night duties: do them all and dawn comes sooner; each one left undone costs 10 coins.',
+    'Every day Sector Command posts three daily checks (red lamps). Do them before the shift ends: each one left undone costs 10 coins.',
     'Quarantined citizens are walked to the quarantine block north of the yard (yard gate, fenced hallway, zone gate): five cells of five. The block has its own generator, two breakers and a radio; without them no cell locks. With no free guards, you fetch the citizen from the lane yourself.',
-    'The changed leave a body and a black cube where they fall. Bag them (bags in the booth) and throw the bags in the dumpster.',
-    'From night 7, every third night the mega mutant comes for the quarantine block: it tears through the zone fence and a cell wall and carries someone off. Each citizen it takes costs 20 coins. Rebuild smashed concrete with the hammer and bricks.',
+    'The changed leave a body and a black cube where they fall. Bag them (bags in the booth: each bag holds three, bodies or cubes) and throw the bags in the dumpster.',
+    'Nothing else ever attacks the quarantine block: only the scheduled mega mutant (day 7 when the last citizen is through, day 10, then every third day). It tears through the zone fence and a cell wall and carries someone off. Each citizen it takes costs 20 coins. Rebuild smashed concrete with the hammer and bricks.',
     'Draw the symbol on the folder with the right marker, then hand the folder through the window. Each correct citizen pays 15 coins.',
     'If the changed attack the glass, pull the shutter lever left of the window. Steel covers the glass and they give up.',
     'Generators burn 1% fuel every 5 seconds. Carry jerry cans from the rack.'
@@ -93,7 +92,7 @@
   // nights: nothing comes until night 4 (seven of them hit the back and side fences); after that only five or six
   for (let d = 1; d <= 10; d++) { const n = DAYS[d].night; n.count = d < 4 ? 0 : d === 4 ? 7 : d === 10 ? 0 : 5 + (d % 2); delete n.swarm; if (d >= 6 && d < 10) n.types.tank = 1; }
   DAYS[4].night.backside = true;
-  DAYS[3].order = ['', '', '', '', '', 'P', 'Q', 'Q7', 'ONE', 'X']; // 8th one point short of KILL; 9th one of everything; 10th changes
+  DAYS[3].order = ['D3A', 'D3B', 'X', 'D3D', 'D3E', 'D3F', 'D3G', 'D3H', 'D3I', 'Q']; // the third goes for the glass, then the radio base; see visitors.js
   DAYS[4].order = ['P', 'P', 'Q', 'Q', 'P', 'X', 'K', 'Q']; // the sixth goes for the glass
   DAYS[5].order = ['Q5', 'Q', 'B2', 'B2', 'RF', 'P', 'K']; // see visitors.js for the day-5 bands
   // day 8: two quarantined, then the lieutenant sends you to Kamenka with the poles; then four more
@@ -107,13 +106,17 @@
   DAYS[10].order = ['Q', 'B', 'Q', 'P', 'Q', 'P', 'B', 'P', 'Q', 'P']; DAYS[10].mega10 = true;
   DAYS[5].expedition = true;
   DAYS[5].labOrder = true; // the block is full: the worst-looking one goes to the lab // the jeep patrol into the forest after the inspection
-  function get(d) { const def = d <= 10 ? DAYS[d] : endless(d); if (d > 10) def.night.types.tank = 4; if (d === 10) delete def.night.types.tank; return def; }
+  /* day 11: the morning routine and eight citizens, each with set faults (see visitors.js); after the fourth a wave of
+     fifteen small ones and two large ones hits the base; the bodies are bagged and dumped, then back to work */
+  const DAY11 = { title: 'Day 11: the convoy is gone. Post 9 stays open.', body: 'The last trucks left the sector yesterday. Nobody has told Post 9 to close, so it opens. Eight citizens are on the road this morning. Command warns of a large group of the changed moving through the forest toward the posts.',
+    err: 0.7, double: 0.55, subtle: 0.85, mutant: 0.25, valid: 4, order: ['D11A', 'D11B', 'D11C', 'D11D', 'D11E', 'K', 'D11G', 'D11H'], wave11: true, night: { dur: 200, count: 0, types: { mutant: 1 } }, weather: { rain: 0.6, fog: 0.05 } };
+  function get(d) { if (d === 11) return DAY11; const def = d <= 10 ? DAYS[d] : endless(d); if (d > 10) def.night.types.tank = 4; if (d === 10) delete def.night.types.tank; return def; }
   // day 1: five, day 2: seven, day 3: five; then one more every second day
-  function visitorCount(seed, d) { const o = d <= 10 && DAYS[d] && DAYS[d].order; return o ? o.length : d === 1 ? 5 : d === 2 ? 7 : d === 3 ? 5 : Math.min(12, 5 + Math.floor(d / 2)); }
+  function visitorCount(seed, d) { const o = d === 11 ? DAY11.order : d <= 10 && DAYS[d] && DAYS[d].order; return o ? o.length : d === 1 ? 5 : d === 2 ? 7 : d === 3 ? 5 : Math.min(12, 5 + Math.floor(d / 2)); }
   // the mega mutant: first on night 7, then every third night
   const megaNight = (d) => d > 10 && (d - 10) % 3 === 0; /* day 10's mega is killed on the chase: the next one comes on night 13 */ // day 7 has its own: the mega comes right after the inspection
   // every second day from day 3 a pack of six attacks during the shift; mail comes on even days
-  const raidDay = (d) => d >= 7 && d % 2 === 1 && d !== 9 && d !== 10; // day 9 has its own breach
+  const raidDay = (d) => d >= 7 && d % 2 === 1 && d !== 9 && d !== 10 && d !== 11; // day 11 has its own wave // day 9 has its own breach
   const mailDay = (d) => d === 5 || (d >= 8 && d % 2 === 0 && d !== 10); // day 10's truck comes after the chase
   // prices and fines rise a little every day
   const costMul = (d) => 1 + Math.max(0, d - 2) * 0.08;
@@ -145,5 +148,5 @@
     'Commissar Gromov: Post 9, your numbers are being watched.'
   ];
 
-  EP.days = { rulesFor, accepts, bandsText, raidDay, mailDay, megaNight, costMul, CRIT, VIS, VIT, verdictFor, BANDS, REASONS, RULES, get, visitorCount, validReasons, freqs, TIPS, LOG, RADIO, LAST: 10 };
+  EP.days = { rulesFor, accepts, points, PTS, bandsText, raidDay, mailDay, megaNight, costMul, CRIT, VIS, VIT, verdictFor, BANDS, REASONS, RULES, get, visitorCount, validReasons, freqs, TIPS, LOG, RADIO, LAST: 10 };
 })(window.EP);

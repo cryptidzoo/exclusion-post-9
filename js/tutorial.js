@@ -19,10 +19,15 @@
     { at: [-23.5, -0.8], target: [-25.6, 1.2, 0], say: 'Take the passport and the entry paper from the counter and put both in the folder.', done: (S) => S.desk.i === 'f' && S.desk.p === 'f' },
     { at: [-23.5, -0.8], target: [-24.9, 1.2, -1.25], say: 'Pick the folder up and click to open it. The entry paper repeats every line of the passport: wherever it says something different, it is wrong. Red underlines mark what does not hold up. Click again to close it.', done: () => T.flags.folderLooked },
     { at: [-23.5, 0.6], target: [-24.95, 1.2, 1.0], say: 'Take the notebook. Move the pen with the mouse and click every fault, sign at the bottom, then rip the sheet out with R and put it in the folder.', done: (S) => S.desk.s1 === 'f' },
-    { at: [-23.5, 1.6], target: [-25.86, 1.6, 3.25], say: 'Read the conditions on the wall: count your checks. Take the matching marker from the cup and draw the symbol on the folder.', done: (S) => !!S.desk.sym },
-    { at: [-23.5, 0], target: [-25.6, 1.4, 0], say: 'Hand the folder to the citizen at the counter. Every right decision pays thirty coins. Then a new folder, and the buzzer for the next one.', done: (S) => S.vi >= 1 },
-    { at: [-24, -2.5], target: [-25.8, 1.6, -3.3], say: 'Last things. If the changed break the glass, pull the shutter lever. The locker sells armour and gas masks, the kennel in the block sells armoured dogs, the barracks hires guards. Bag the bodies and the black cubes: bags in the booth, the dumpster by the yard gate. Keep the generators fuelled. After the night, sleep in a bunk in the bunker. Good luck, comrade.', done: () => T.t > 14 },
-    { at: [16.2, 16.5], via: [[-17.2, 3.15], [-10, 8], [8, 9.5]], target: [16.2, 2.2, 16.5], say: 'That is the whole post. I have not slept in two days: I will be in the barracks. Five citizens today, then your night duties, then sleep in the bunker. Nothing comes out of the forest the first nights.', done: () => EP.dist2(T.model.position.x, T.model.position.z, 16.2, 16.5) < 1.0 && T.t > 4 }
+    { at: [-23.5, 1.6], target: [-25.86, 1.6, 3.25], say: 'Read the conditions on the wall and add up the points: a papers box is 1 point, a body or vitals box 2. Take the matching marker from the cup and draw the symbol on the folder.', done: (S) => !!S.desk.sym },
+    { at: [-23.5, 0], target: [-25.6, 1.4, 0], say: 'Hand the folder to the citizen at the counter. Every right decision pays fifteen coins. Then a new folder, and the buzzer for the next one.', done: (S) => S.vi >= 1 },
+    { at: [-24, -2.5], target: [-25.8, 1.6, -3.3], say: 'Last things. If the changed break the glass, pull the shutter lever. The locker sells armour and gas masks, the kennel in the block sells armoured dogs, the barracks hires guards. Bag the bodies and the black cubes: bags in the booth, the dumpster by the yard gate. Keep the generators fuelled. Do the three daily checks at the red lamps before the shift ends; when it ends you go down to the bunker and sleep through the night. Good luck, comrade.', done: () => T.t > 14 },
+    // the daily checks: he walks the guards round today's red lamps and names the other places checks turn up
+    { at: [23.0, 19.4], via: [[-17.2, 3.15], [-10, 8], [-4.6, 16.4], [10.35, 15.4], [20, 14], [23.0, 19.4]],
+      notes: [null, null, 'Daily check: the radio report to Sector Command. Its red lamp is here, between the two radios.', 'Daily check: the three generator gauges in this shed. A red lamp marks each one.', null, 'Daily check: the four corner posts of the yard fence, this one and the other three corners. Every day Command posts three checks: some days it is the gate padlocks, the block log, the kennel water or the specimen in the lab.'],
+      marks: [null, null, [-2.9, 1.6, 19.2], [10.35, 1.6, 18.4], [24.4, 1.6, 20.4], [24.4, 1.6, 20.4]],
+      target: [-2.9, 1.6, 19.2], say: 'One more thing before you start: the daily checks. Follow me, I will show you where the red lamps are. Each check you leave undone costs ten coins.', done: () => (T.vi || 0) >= 6 && T.t > 3 },
+    { at: [16.2, 16.5], via: [[20, 14]], target: [16.2, 2.2, 16.5], say: 'That is the whole post. I have not slept in two days: I will be in the barracks. Five citizens today and three daily checks at the red lamps, then sleep in the bunker. Nothing comes out of the forest the first days.', done: () => EP.dist2(T.model.position.x, T.model.position.z, 16.2, 16.5) < 1.0 && T.t > 4 }
   ];
 
   function officer() {
@@ -56,11 +61,13 @@
     const m = T.model, u = m.userData;
     // some routes go round a building first
     const cur = STEPS[T.step]; let tgt = cur.at;
-    if (cur.via && (T.vi || 0) < cur.via.length) { tgt = cur.via[T.vi || 0]; if (EP.dist2(m.position.x, m.position.z, tgt[0], tgt[1]) < 0.5) T.vi = (T.vi || 0) + 1; }
+    if (cur.via && (T.vi || 0) < cur.via.length) { tgt = cur.via[T.vi || 0]; if (EP.dist2(m.position.x, m.position.z, tgt[0], tgt[1]) < 0.5) { const n = cur.notes && cur.notes[T.vi || 0]; T.vi = (T.vi || 0) + 1; if (n) { T.t = 0; $('tutText').textContent = n; EP.fx.subtitle('Lt. Sokolov: ' + n, 7); EP.audio.radio(0.25); } } }
+    // on the walk round the checks he waits for a guard to catch up before going on to the next lamp
+    if (cur.notes && cur.via && (T.vi || 0) > 0 && (T.vi || 0) < cur.via.length && cur.notes[(T.vi || 0) - 1] && (T.t < 5 || EP.dist2(P.x, P.z, m.position.x, m.position.z) > 6)) { tgt = [m.position.x, m.position.z]; T.wait = true; } else T.wait = false;
     const tx = tgt[0], tz = tgt[1];
     const dx = tx - m.position.x, dz = tz - m.position.z, d = Math.max(Math.hypot(dx, dz), cur.via && (T.vi || 0) < cur.via.length ? 1 : 0);
     let moving = false;
-    if (d > 0.3) {
+    if (d > 0.3 && !T.wait) {
       // walk through doorways by hopping between rooms the same way monsters do
       const W = EP.world, from = W.roomOf(m.position.x, m.position.z), to = W.roomOf(tx, tz);
       let wx = tx, wz = tz;
@@ -73,7 +80,7 @@
     EP.human.animate(m, dt, { moving: moving ? 1 : 0, reach: moving ? 0 : 0 });
     // points at what he is talking about
     if (!moving) { const A = u.arms[1]; A.sh.rotation.x = -1.2 + Math.sin(T.t * 2) * 0.05; A.el.rotation.x = -0.1; }
-    const tg = STEPS[T.step].target;
+    const tg = (cur.marks && cur.marks[Math.min(T.vi || 0, cur.marks.length - 1)]) || STEPS[T.step].target;
     T.beacon.position.set(tg[0], tg[1] + 0.35 + Math.sin(T.t * 4) * 0.06, tg[2]); T.beacon.rotation.y += dt * 2;
   }
   function init() { $('tutSkip').addEventListener('click', () => { stop(); EP.fx.toast('Tutorial skipped.', '', 1500); }); }
